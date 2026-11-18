@@ -424,7 +424,7 @@ function header({kicker='', titulo, atras=null, derecha='', extra=''}){
 }
 function nav(){
   const n = [['inicio','Inicio'],['clientes','Clientes'],['agenda','Agenda'],['inventario','Inventario'],['mas','Más']];
-  const act = TOP.includes(S.view) ? S.view : ({ficha:'clientes',clienteForm:'clientes',orden:'clientes',ordenNueva:'clientes',doc:'clientes',itemForm:'inventario',provForm:'inventario',config:'mas',ordenEditar:'clientes',historial:'mas',mapa:'clientes',bot:'mas',factura:'clientes',arca:'mas',mp:'mas',sueldos:'mas',sedes:'mas',sede:'mas',maquina:'mas',trabajo:'mas',publica:'mas',avisos:'mas',vehiculo:'mas',herramientas:'mas',abonos:'mas',abonoForm:'mas',certMant:'mas',desuso:'mas',desusoForm:'mas',empleados:'mas',empleado:'mas',resumen:'mas',sorteo:'mas',vistaCliente:'clientes',certReventa:'clientes',catalogo:'clientes',modelos:'mas',modelo:'mas',modeloForm:'mas',numeros:'mas',deudores:'mas',gasto:'inicio',visitaForm:'agenda'}[S.view] || 'inicio');
+  const act = TOP.includes(S.view) ? S.view : ({ficha:'clientes',clienteForm:'clientes',orden:'clientes',ordenNueva:'clientes',doc:'clientes',itemForm:'inventario',provForm:'inventario',config:'mas',ordenEditar:'clientes',historial:'mas',mapa:'clientes',seguimiento:'clientes',bot:'mas',factura:'clientes',arca:'mas',mp:'mas',sueldos:'mas',sedes:'mas',sede:'mas',maquina:'mas',trabajo:'mas',publica:'mas',avisos:'mas',vehiculo:'mas',herramientas:'mas',abonos:'mas',abonoForm:'mas',certMant:'mas',desuso:'mas',desusoForm:'mas',empleados:'mas',empleado:'mas',resumen:'mas',sorteo:'mas',vistaCliente:'clientes',certReventa:'clientes',catalogo:'clientes',modelos:'mas',modelo:'mas',modeloForm:'mas',numeros:'mas',deudores:'mas',gasto:'inicio',visitaForm:'agenda'}[S.view] || 'inicio');
   return `<nav class="bottom">${n.map(([k,t]) => `<button class="${k===act?'on':''}" data-a="nav" data-v="${k}">${ic(k,24)}${t}</button>`).join('')}</nav>` + menuLateral();
 }
 /* En la compu: menú a la izquierda con todas las secciones (según el rol) y el logo */
@@ -533,14 +533,18 @@ function cardOrden(o){
 
 V.clientes = () => {
   const q = norm(S.q.cli || ''), f = S.filtro.cli || 'Todos';
-  let lista = repo.db.clientes.slice().sort((a,b) => a.nombre.localeCompare(b.nombre));
+  const orden = S.filtro.cliOrden || 'nuevos', ultOrden = {};
+  repo.db.ordenes.forEach(o => { if(!ultOrden[o.clienteId] || o.creada > ultOrden[o.clienteId]) ultOrden[o.clienteId] = o.creada; });
+  const reciente = c => [c.creado, ultOrden[c.id], c.histAS && c.histAS[0] && c.histAS[0].fecha].filter(Boolean).map(x => new Date(x).getTime() || 0).reduce((m, x) => Math.max(m, x), 0);
+  let lista = repo.db.clientes.slice().sort(orden === 'az' ? (a, b) => a.nombre.localeCompare(b.nombre) : (a, b) => reciente(b) - reciente(a));
   if(f !== 'Todos') lista = lista.filter(c => c.tipo === f);
   if(q) lista = lista.filter(c => norm(c.nombre).includes(q) || digitos(c.tel).includes(digitos(q) || '§') || digitos(c.doc).includes(digitos(q) || '§') || norm(c.localidad).includes(q) || norm(c.dir).includes(q));
   return header({kicker:'Clínica del Gym', titulo:'Clientes', derecha:`<span class="row" style="gap:8px"><button class="hdr-btn" data-a="verMapa" aria-label="Mapa de clientes">Mapa</button><button class="btn btn-main btn-sm" data-a="nuevoCliente">${ic('plus',18,2.6)} Nuevo</button></span>`,
     extra:`<label class="search" style="margin-top:4px">${ic('search',20,2)}<input id="q-cli" type="search" placeholder="Nombre, DNI, teléfono o zona" value="${esc(S.q.cli||'')}" data-in="q" data-k="cli" autocomplete="off"></label>`}) +
   `<div class="main gut">
     <div class="chips">${['Todos','Particular','Gimnasio','Fisioterapia'].map(x => `<button class="chip ${x===f?'on':''}" data-a="filtro" data-k="cli" data-v="${x}">${x}${x==='Todos'?' · '+repo.db.clientes.length:''}</button>`).join('')}</div>
-    ${lista.length ? lista.map(c => {
+    <div class="chips">${[['nuevos', 'Más recientes primero'], ['az', 'A a Z']].map(([k, t]) => `<button class="chip ${orden === k ? 'on' : ''}" data-a="filtro" data-k="cliOrden" data-v="${k}">${t}</button>`).join('')}</div>
+    ${lista.length ? lista.slice(0, S.p.verCli || 60).map(c => {
       const ult = repo.ordenesDe(c.id)[0];
       return `<div class="card">
         <div class="row" style="align-items:flex-start;gap:12px">
@@ -554,7 +558,7 @@ V.clientes = () => {
         </div>
         ${ult ? `<div class="small" style="background:var(--surface-2);border-radius:10px;padding:8px 12px;color:var(--ink-2)">Orden #${ult.num} · ${esc(ult.estado)}</div>` : ''}
         <div class="grid2"><a class="btn btn-wa btn-sm" href="${waLink(c.tel,'Hola '+c.nombre.replace(' (ejemplo)','')+', te escribimos de Clínica del Gym.')}" target="_blank" rel="noopener">WhatsApp</a><button class="btn btn-soft btn-sm" data-a="ficha" data-id="${c.id}">Ver ficha</button></div>
-      </div>`;}).join('') : `<div class="empty">No encontramos clientes con "${esc(S.q.cli||'')}".<br><button class="btn btn-main" style="margin-top:12px" data-a="nuevoCliente">Cargarlo como nuevo</button></div>`}
+      </div>`;}).join('') + (lista.length > (S.p.verCli || 60) ? `<button class="btn btn-soft" data-a="verMasCli">Mostrar más (${lista.length - (S.p.verCli || 60)} restantes)</button>` : '') : `<div class="empty">No encontramos clientes con "${esc(S.q.cli||'')}".<br><button class="btn btn-main" style="margin-top:12px" data-a="nuevoCliente">Cargarlo como nuevo</button></div>`}
   </div>` + nav();
 };
 
@@ -629,6 +633,7 @@ V.ficha = () => {
       ${c.resena ? `<span class="small b" style="color:var(--good-ink)">Dejó reseña en Google el ${fecha(c.resena)}</span>` : c.resenaPedida ? `<div class="between"><span class="small muted b">Se le pidió reseña el ${fecha(c.resenaPedida)} (código ${esc(c.codResena || '')})</span><button class="btn btn-soft btn-sm" data-a="resenaOk" data-id="${c.id}">Ya la dejó</button></div>` : ''}
     </div>
     ${recordatorioCard(c)}
+    ${c.histAS && c.histAS.length ? `<details class="card"><summary class="b" style="cursor:pointer">Anotado en el AppSheet (${c.histAS.length})</summary>${c.histAS.map(h => `<div style="display:flex;flex-direction:column;gap:2px;padding-top:8px;border-top:1px solid var(--line);margin-top:8px"><span class="tiny b muted">${h.fecha ? fecha(h.fecha) : ''}${h.equipo ? ' · ' + esc(h.equipo) : ''}</span><span style="font-weight:600">${esc(h.detalle || '—')}</span></div>`).join('')}</details>` : ''}
     ${sedesC.map(x => `<button class="card" data-a="mqSede" data-id="${x.id}" style="border:2px solid var(--blue);text-align:left;gap:2px"><span class="b">${esc(x.nombre)} · ${maquinasDe(x.id).length} máquinas con QR</span><span class="small muted b">Historial, checklist y etiquetas de cada máquina ›</span></button>`).join('')}
     <div class="between"><h2>Equipos</h2><button class="btn btn-sm" style="background:var(--blue-soft);color:var(--blue-ink)" data-a="nuevoEquipo">+ Agregar</button></div>
     ${S.p.equipoForm ? equipoForm() : ''}
@@ -1070,10 +1075,10 @@ function movimientosMes(off){
   const y = d.getFullYear(), m = d.getMonth();
   const enMes = iso => { const x = new Date(iso); return x.getFullYear() === y && x.getMonth() === m; };
   const ing = [], gas = [];
-  repo.db.ordenes.forEach(o => o.cobros.forEach(k => { if(enMes(k.fecha)) ing.push({negocio:'Clínica del Gym', categoria:'Trabajos del taller', monto:k.monto}); }));
+  repo.db.ordenes.forEach(o => !o.importado && o.cobros.forEach(k => { if(enMes(k.fecha)) ing.push({negocio:'Clínica del Gym', categoria:'Trabajos del taller', monto:k.monto}); }));
   repo.db.gastos.forEach(g => { if(enMes(g.fecha)) (g.tipo === 'ingreso' ? ing : gas).push(g); });
   let reponer = 0, ivaVenta = 0;
-  repo.db.ordenes.forEach(o => { if(o.pres.estado === 'Aprobado' && o.pres.aprobado && enMes(o.pres.aprobado)){
+  repo.db.ordenes.forEach(o => { if(!o.importado && o.pres.estado === 'Aprobado' && o.pres.aprobado && enMes(o.pres.aprobado)){
     o.pres.items.forEach(x => { const it = itemDe(x); if(it && it.tipo === 'repuesto') reponer += (it.costo || 0) * x.cant * 1.12; });
     if(o.comp === 'Factura') ivaVenta += totales(o).iva; } });
   const ivaCompra = gas.reduce((s,g) => s + (g.iva || 0), 0);
@@ -1814,7 +1819,7 @@ V.resumen = () => {
   if(!esAdmin()) return V.avisos();
   const fin = new Date(); fin.setHours(0, 0, 0, 0); fin.setDate(fin.getDate() - ((fin.getDay() + 6) % 7)); const ini = new Date(fin); ini.setDate(ini.getDate() - 7);
   const en = iso => { const t = new Date(iso); return t >= ini && t < fin; };
-  let ing = 0, gas = 0; repo.db.ordenes.forEach(o => o.cobros.forEach(k => { if(en(k.fecha)) ing += k.monto; })); repo.db.gastos.forEach(g => { if(en(g.fecha)) g.tipo === 'ingreso' ? ing += g.monto : gas += g.monto; });
+  let ing = 0, gas = 0; repo.db.ordenes.forEach(o => !o.importado && o.cobros.forEach(k => { if(en(k.fecha)) ing += k.monto; })); repo.db.gastos.forEach(g => { if(en(g.fecha)) g.tipo === 'ingreso' ? ing += g.monto : gas += g.monto; });
   const trabajos = repo.db.ordenes.filter(o => o.entregada && en(o.entregada)).length;
   const ds = deudas(), bajos = repo.db.items.filter(i => conStock(i) && i.stock <= i.min);
   const agenda = [0,1,2,3,4,5,6].map(diaStr).map(f => ({f, vs:visitasDe(f)})).filter(x => x.vs.length);
@@ -1961,28 +1966,46 @@ function fechaCard(o){
       <div class="chips" style="flex-wrap:wrap">${['Esperando repuesto', 'Necesita una prueba más', 'Demora del proveedor', 'La falla era más grande'].map(m => `<button type="button" class="chip" data-a="feMotivo" data-v="${m}">${m}</button>`).join('')}</div>
       <input class="in" id="fe-motivo" placeholder="Motivo corto (lo ve el cliente)"><button class="btn btn-dark" data-a="cambiarFecha" data-id="${o.id}">Guardar nueva fecha</button></div></details></div>`;
 }
-V.vistaCliente = () => {
-  const o = repo.orden(S.p.id); if(!o) return V.inicio();
+/* lo que ve el cliente: el mismo dibujo en la vista previa y en el link público /o/<código> */
+function cuerpoCliente(o){
   const c = repo.cliente(o.clienteId) || {}, e = repo.equipo(o.equipoId) || {}, tt = totales(o), dm = demoraOrden(o), cf = repo.db.config;
   const pasos = ['Recibido', 'En revisión', dm.dias ? 'Esperando repuesto' : null, 'En reparación', 'Listo para entregar'].filter(Boolean);
   const idx = {Ingresado:0, Presupuestado:1, Aprobado:dm.dias ? 2 : 1, 'En reparación':pasos.indexOf('En reparación'), Listo:pasos.length - 1, Entregado:pasos.length}[o.estado] ?? 0;
   const ult = (o.cambiosFecha || []).slice(-1)[0];
-  return header({kicker:'Vista previa', titulo:'Lo que ve el cliente', atras:'Orden'}) + `<div class="main gut">
-    <div class="note">Así lo va a ver ${esc(nCorto(c))} desde su link privado, cuando la app tenga su dirección propia. Solo ve sus órdenes.</div>
-    <div style="border:2px solid var(--line);border-radius:22px;overflow:hidden;background:var(--bg)">
+  return `<div style="border:2px solid var(--line);border-radius:22px;overflow:hidden;background:var(--bg)">
       <div style="background:var(--navy);color:var(--navy-ink);padding:16px;display:flex;flex-direction:column;gap:4px"><span style="font-weight:800">CLÍNICA <span style="color:var(--accent)">DEL</span> GYM</span><span class="b" style="font-size:20px">Hola, ${esc(nCorto(c))}</span><span style="color:var(--navy-muted);font-weight:600">${esc(eqTxt(e))} · orden #${o.num}</span></div>
       <div style="padding:14px;display:flex;flex-direction:column;gap:12px">
         <div class="card"><h2>¿Cómo va tu equipo?</h2><div class="steps">${pasos.map((s, i) => `<div class="step"><span class="dot ${i < idx ? 'done' : i === idx ? 'now' : ''}"></span><span style="flex:1;font-weight:${i === idx ? 800 : 600};color:${i > idx ? 'var(--muted)' : 'var(--ink)'}">${s}</span></div>`).join('')}</div></div>
         ${o.fechaEst && o.estado !== 'Entregado' ? `<div class="card" style="gap:4px"><span class="tiny b muted">FECHA ESTIMADA</span><span class="b" style="font-size:18px">${diaLargo(o.fechaEst)}</span>${ult ? `<span class="small b" style="color:var(--warn-ink)">Cambió la fecha: ${esc(ult.motivo)}</span>` : ''}</div>` : ''}
-        ${o.pres.items.length ? `<div class="card"><h2>Presupuesto</h2>${o.pres.items.map(x => { const it = itemDe(x) || {}; return `<div class="between small"><span class="b">${esc(it.nombre)} ×${x.cant}<span class="tiny muted b"> · garantía ${esc(it.garantia || '—')}</span></span><span class="num b">${plata(x.precio * x.cant)}</span></div>`; }).join('')}
+        ${o.pres.items.length ? `<div class="card"><h2>Presupuesto</h2>${o.pres.items.map(x => { const it = itemDe(x) || {}; return `<div class="between small"><span class="b">${esc(it.nombre)} ×${x.cant}<span class="tiny muted b"> · garantía ${esc(it.garantia || '—')}</span></span><span class="num b">${plata(x.precio * x.cant)}</span></div>`; }).join('')}${o.transporte ? `<div class="between small"><span class="b">Transporte</span><span class="num b">${plata(o.transporte)}</span></div>` : ''}${tt.iva ? `<div class="between small"><span class="b">IVA</span><span class="num b">${plata(tt.iva)}</span></div>` : ''}
           <div class="between"><span class="b">Total</span><span class="num b" style="font-size:20px">${plata(tt.total)}</span></div><span class="tiny muted b">Con tarjeta: ${plata(totalCon(o, 'Tarjeta'))} (IVA + ${String(cf.recargoTarjeta).replace('.', ',')} % de recargo)</span>
-          ${o.pres.estado === 'Aprobado' ? '<span class="pill p-good" style="align-self:flex-start">Aprobado</span>' : '<button class="btn btn-main" disabled>Aprobar presupuesto</button>'}</div>` : ''}
+          ${o.pres.estado === 'Aprobado' ? '<span class="pill p-good" style="align-self:flex-start">Aprobado</span>' : `<a class="btn btn-main" href="${waLink(cf.telefono, 'Hola, apruebo el presupuesto de la orden #' + o.num + ' de Clínica del Gym.')}" target="_blank" rel="noopener">Aprobar por WhatsApp</a>`}</div>` : ''}
         ${(() => { const r = resumenCheck(o); return r ? `<div class="card" style="gap:4px"><h2>Revisión de tu equipo</h2><span class="small b" style="color:var(--good-ink)">${r.bien} puntos en buen estado</span>${r.desg.length ? `<span class="small b" style="color:var(--warn-ink)">Con desgaste: ${esc(r.desg.join(', '))}</span>` : ''}${r.camb.length ? `<span class="small b" style="color:var(--bad-ink)">Para cambiar: ${esc(r.camb.join(', '))}</span>` : ''}</div>` : ''; })()}
-        ${o.fotos.length ? `<div class="card"><h2>Fotos</h2><div class="photos">${o.fotos.map(f => `<img src="${f}" alt="">`).join('')}</div></div>` : ''}
+        ${(o.fotos || []).length ? `<div class="card"><h2>Fotos</h2><div class="photos">${o.fotos.map(f => fotoTag(f)).join('')}</div></div>` : ''}
         <div class="card" style="gap:4px"><div class="between"><span class="muted b">Pagaste</span><span class="num b">${plata(tt.cobrado)}</span></div><div class="between"><span class="b">Te falta</span><span class="num b" style="color:${tt.falta ? 'var(--warn-ink)' : 'var(--good-ink)'}">${plata(tt.falta)}</span></div></div>
-        <a class="btn btn-wa" href="${waLink(cf.telefono, 'Hola, consulto por mi orden #' + o.num)}" target="_blank" rel="noopener">Escribirnos por WhatsApp</a></div></div>
-    <div class="card" style="gap:6px"><h2>QR de la máquina (público)</h2><div class="row" style="gap:12px"><div data-qr="CDG-EQ-${esc(codEquipo(e))}" style="width:96px;height:96px;flex-shrink:0"></div>
-      <span class="small b" style="color:var(--ink-2);line-height:1.4">Cualquiera que lo escanee ve solo el modelo, el último service, la garantía y tu contacto. Nunca el nombre del cliente ni lo que pagó. Código único: <span class="num">${esc(codEquipo(e))}</span></span></div></div></div>`;
+        <a class="btn btn-wa" href="${waLink(cf.telefono, 'Hola, consulto por mi orden #' + o.num)}" target="_blank" rel="noopener">Escribirnos por WhatsApp</a></div></div>`;
+}
+const linkOrden = o => (dominioApp() || (location.protocol === 'https:' && !/claude/.test(location.host) ? location.origin : 'https://clinicadelgym.com.ar')) + '/o/' + o.token;
+V.vistaCliente = () => {
+  const o = repo.orden(S.p.id); if(!o) return V.inicio();
+  const c = repo.cliente(o.clienteId) || {};
+  const msg = o.token && `Hola ${nCorto(c)}! Te escribimos de Clínica del Gym. Acá podés ver cómo va tu equipo y el presupuesto de la orden #${o.num}: ${linkOrden(o)}`;
+  return header({kicker:'Para el cliente', titulo:'Lo que ve el cliente', atras:'Orden'}) + `<div class="main gut">
+    <div class="card" style="gap:8px"><h2>Link de seguimiento</h2>
+      ${o.token ? `<span class="small b" style="word-break:break-all;color:var(--blue-ink)">${esc(linkOrden(o))}</span>
+        <div class="grid2"><a class="btn btn-wa" href="${waLink(c.tel, msg)}" target="_blank" rel="noopener">Mandarle el link</a><button class="btn btn-soft" data-a="copiar" data-v="${esc(linkOrden(o))}">Copiar link</button></div>
+        <span class="small muted b">Solo ve esta orden: el estado, la fecha estimada, el presupuesto y lo que pagó. No ve a otros clientes ni datos internos. ${dominioApp() ? '' : 'Cuando cargues el dominio en Configuración, el link pasa a usarlo.'}</span>
+        <button class="btn btn-line btn-sm" data-a="segNuevo" data-id="${o.id}">Cambiar el link (el anterior deja de andar)</button>`
+      : `<span class="small muted b">Creá un link privado para que ${esc(nCorto(c))} vea cómo va su equipo y el presupuesto desde el celular, sin instalar nada.</span><button class="btn btn-main" data-a="segNuevo" data-id="${o.id}">Crear link para el cliente</button>`}</div>
+    <h2>Así lo ve</h2>
+    ${cuerpoCliente(o)}</div>`;
+};
+V.seguimiento = () => {
+  const d = S.p.d;
+  if(d && !repo.db){ repo.db = {config:d.config || {}, items:d.items || [], proveedores:[], visitas:[], clientes:[{id:'c', nombre:d.cliente || ''}], equipos:[{id:'e', ...(d.equipo || {})}], ordenes:[{...d.orden, id:'o', clienteId:'c', equipoId:'e', cobros:d.orden.cobros || [], pres:d.orden.pres || {items:[]}}]}; }
+  return `<div class="main gut" style="max-width:640px;margin:0 auto;width:100%">
+    ${d ? cuerpoCliente(repo.db.ordenes[0]) : `<div class="empty">${esc(S.p.error || 'Cargando…')}</div>`}
+    <button class="btn btn-line btn-sm" data-a="mqEntrar" style="align-self:center">Soy de Clínica del Gym: entrar</button></div>`;
 };
 V.certReventa = () => {
   const e = repo.equipo(S.p.id); if(!e) return V.inicio();
@@ -2261,7 +2284,7 @@ V.config = () => {
     <div class="grid2"><label class="f"><span>Km sin cargo de traslado</span><input class="in num" id="cf-abk" inputmode="numeric" value="${cf.abono.kmGratis}"></label><label class="f"><span>Traslado por km ($)</span><input class="in num" id="cf-abtk" inputmode="numeric" value="${cf.abono.trasladoKm}"></label></div>
     <h2>Importar del AppSheet</h2>
     <div class="card" style="gap:8px">${repo.db.importado ? `<span class="small b" style="color:var(--good-ink)">Importado el ${fecha(repo.db.importado.fecha)}: ${repo.db.importado.clientes} clientes, ${repo.db.importado.ordenes} órdenes y ${repo.db.importado.items} ítems.</span>` : '<span class="small muted b">Cargá el archivo de importación que te mandé. Suma tus clientes, órdenes e ítems del AppSheet a la nube; tu AppSheet no se toca. Hacelo una sola vez.</span>'}
-      ${S.p.imp ? `<div class="warnbox"><span class="b">El archivo trae ${S.p.imp.resumen.clientes} clientes, ${S.p.imp.resumen.equipos} equipos, ${S.p.imp.resumen.ordenes} órdenes (del ${fecha(S.p.imp.resumen.desde + 'T12:00')} al ${fecha(S.p.imp.resumen.hasta + 'T12:00')}) y ${S.p.imp.resumen.items} ítems.</span><span class="small b">Se suman a la nube y los ven todos. Si ya estaban, se actualizan; no se duplican.</span><div class="grid2"><button type="button" class="btn btn-line" data-a="impNo">Cancelar</button><button type="button" class="btn btn-main" data-a="impSi">Importar</button></div></div>` : `<label class="btn btn-soft" style="cursor:pointer">Elegir archivo de importación<input type="file" accept=".json,application/json" data-in="importar" hidden></label>`}
+      ${S.p.imp && S.p.imp.formato === 'cdg-entradas-1' ? cajaEntradas(S.p.imp) : S.p.imp ? `<div class="warnbox"><span class="b">El archivo trae ${S.p.imp.resumen.clientes} clientes, ${S.p.imp.resumen.equipos} equipos, ${S.p.imp.resumen.ordenes} órdenes (del ${fecha(S.p.imp.resumen.desde + 'T12:00')} al ${fecha(S.p.imp.resumen.hasta + 'T12:00')}) y ${S.p.imp.resumen.items} ítems.</span><span class="small b">Se suman a la nube y los ven todos. Si ya estaban, se actualizan; no se duplican.</span><div class="grid2"><button type="button" class="btn btn-line" data-a="impNo">Cancelar</button><button type="button" class="btn btn-main" data-a="impSi">Importar</button></div></div>` : `<label class="btn btn-soft" style="cursor:pointer">Elegir archivo de importación<input type="file" accept=".json,application/json" data-in="importar" hidden></label>`}
       ${(() => { try{ return localStorage.getItem(KEY + '-respaldo') ? '<button type="button" class="btn btn-line btn-sm" data-a="impDeshacer">Deshacer la importación (volver al respaldo)</button>' : ''; }catch(e){ return ''; } })()}</div>
     <h2>Cuentas</h2>
     <span class="small muted b">Cada persona entra con su email y contraseña. Las cuentas se crean en Supabase → Authentication → Users, y el rol se asigna con el código de roles.</span>
@@ -2842,6 +2865,37 @@ function enviarMP(f){
     repo.guardar(); toast('Retiro de ' + u.nombre + ' anotado'); render(); }
 }
 
+/* ===== importar la pestaña "entradas" del AppSheet: solo clientes y equipos, sin plata ===== */
+const telClave = t => { let s = digitos(t); if(s.startsWith('54')) s = s.slice(2); if(s.length === 11 && s[0] === '9') s = s.slice(1); return s.replace(/^0/, '').slice(-10); };
+function cajaEntradas(d){
+  const r = d.resumen, viejas = repo.db.ordenes.filter(o => o.importado).length;
+  return `<div class="warnbox"><span class="b">Pestaña "entradas" del AppSheet: ${r.clientes} clientes y ${r.equipos} equipos (del ${fecha(r.desde + 'T12:00')} al ${fecha(r.hasta + 'T12:00')})</span>
+    <span class="small b">${r.conTel} con teléfono, ${r.conDir} con dirección y ${r.conUbic} con ubicación exacta. Se suman a los que ya tenés: si un cliente ya existe (mismo teléfono o nombre) solo se completa lo que le falta, no se duplica. No trae órdenes, presupuestos, recibos ni plata.</span>
+    ${viejas ? `<span class="small b">Ya hay ${viejas} órdenes importadas antes del AppSheet: quedan como historial y su plata no cuenta como ingreso.</span>` : ''}
+    <div class="grid2"><button type="button" class="btn btn-line" data-a="impNo">Cancelar</button><button type="button" class="btn btn-main" data-a="impEntradas">Importar clientes</button></div></div>`;
+}
+function importarEntradas(d){
+  const db = repo.db, porTel = new Map(), porNom = new Map(), mapa = {}; let nuevos = 0, completados = 0, eqN = 0;
+  const indexar = c => { const t = telClave(c.tel); if(t.length >= 8 && !porTel.has(t)) porTel.set(t, c); const n = norm(c.nombre); if(n && !porNom.has(n)) porNom.set(n, c); };
+  db.clientes.forEach(indexar);
+  d.clientes.forEach(x => {
+    const t = telClave(x.tel); let c = (t.length >= 8 && porTel.get(t)) || porNom.get(norm(x.nombre));
+    if(c){ let cambio = false;
+      if(!c.tel && x.tel){ c.tel = x.tel; cambio = true; }
+      if(!String(c.dir || '').trim() && x.dir){ c.dir = x.dir; c.localidad = x.localidad; c.provincia = x.provincia; cambio = true; }
+      if(x.lat != null && !exacta(c) && !c.mapLink){ c.lat = x.lat; c.lng = x.lng; c.ubicAprox = false; cambio = true; }
+      const ya = new Set((c.histAS || []).map(h => h.fecha + h.detalle)); const add = (x.histAS || []).filter(h => !ya.has(h.fecha + h.detalle));
+      if(add.length){ c.histAS = [...(c.histAS || []), ...add].sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))).slice(0, 12); cambio = true; }
+      if(cambio) completados++;
+    } else { c = {...x}; db.clientes.push(c); indexar(c); nuevos++; }
+    mapa[x.id] = c.id;
+  });
+  d.equipos.forEach(e => { const cid = mapa[e.clienteId]; if(!cid) return;
+    if(db.equipos.some(q => q.clienteId === cid && (norm(q.marca) === norm(e.marca) || norm([q.marca, q.modelo].join(' ')) === norm(e.marca)))) return;
+    db.equipos.push({...e, clienteId:cid}); eqN++; });
+  return {nuevos, completados, eqN};
+}
+
 /* ================= eventos ================= */
 document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-a]'); if(!el) return;
@@ -2856,6 +2910,7 @@ document.addEventListener('click', async (ev) => {
     case 'nav': ir(v); break;
     case 'tab': S.tab[el.dataset.k] = v; if(S.view !== 'inventario' && el.dataset.k === 'inv') ir('inventario'); else render(); break;
     case 'filtro': S.filtro[el.dataset.k] = v; render(); break;
+    case 'verMasCli': S.p.verCli = (S.p.verCli || 60) + 100; render(); break;
     case 'loginSel': S.p.sel = +el.dataset.i; S.p.pin = ''; S.p.error = false; render(); break;
     case 'pin': { let pin = S.p.pin || ''; S.p.error = false;
       if(v === '⌫') pin = pin.slice(0, -1); else if(pin.length < 4) pin += v;
@@ -2995,10 +3050,12 @@ document.addEventListener('click', async (ev) => {
     case 'cambiarFecha': { const o = repo.orden(id), f2 = $('#fe-fecha').value, m = $('#fe-motivo').value.trim(); if(!f2 || !m){ toast('Poné la fecha y el motivo'); break; } o.cambiosFecha = o.cambiosFecha || []; o.cambiosFecha.push({de:o.fechaEst || '', a:f2, motivo:m, cuando:hoy()}); o.fechaEst = f2; repo.upsert('ordenes', o); S.p.avisarFecha = true; toast('Fecha cambiada: avisale al cliente'); render(); break; }
     case 'avisoFechaOk': S.p.avisarFecha = false; setTimeout(render, 300); break;
     case 'vistaCliente': ir('vistaCliente', {id}); break;
+    case 'segNuevo': { const o = repo.orden(id); o.token = tokenNuevo(); repo.upsert('ordenes', o); toast('Link listo'); render(); break; }
     case 'certReventa': ir('certReventa', {id}); break;
     case 'catalogo': ir('catalogo', {id}); break;
     case 'catSel': S.p.sel[id] = !S.p.sel[id]; render(); break;
     case 'impNo': S.p.imp = null; render(); break;
+    case 'impEntradas': { const r = importarEntradas(S.p.imp); S.p.imp = null; repo.guardar(); toast(`Listo: ${r.nuevos} clientes nuevos, ${r.completados} completados y ${r.eqN} equipos`); render(); break; }
     case 'impSi': { if(nube){ importarNube(S.p.imp); break; } const d = S.p.imp; try{ localStorage.setItem(KEY + '-respaldo', JSON.stringify(db)); }catch(e){}
       Object.assign(db, {items:d.items, clientes:d.clientes, equipos:d.equipos, ordenes:d.ordenes, visitas:d.visitas, sigNum:d.sigNum, piden:[], modelos:[], abonos:[], sorteos:[], avisosZona:{}, capDia:{}});
       db.gastos = db.gastos.filter(g => g.usuario !== 'Ejemplo' && !/\(ejemplo\)/.test(g.detalle || '')); db.proveedores = db.proveedores.filter(p => !/\(ejemplo\)/.test(p.nombre));
@@ -3086,7 +3143,7 @@ document.addEventListener('change', async (ev) => {
   if(t === 'venc'){ const x = repo.db.vehiculo.venc.find(y => y.id === el.dataset.k); x.fecha = el.value; repo.guardar(); render(); return; }
   if(t === 'ab' || t === 'dsSel'){ S.p.d[el.dataset.k] = el.value; render(); return; }
   if(t === 'ds'){ render(); return; }
-  if(t === 'importar' && el.files[0]){ try{ const d = JSON.parse(await el.files[0].text()); if(d.formato !== 'cdg-import-1') throw 0; S.p.imp = d; render(); }catch(e){ toast('Ese archivo no es el de importación'); } el.value = ''; return; }
+  if(t === 'importar' && el.files[0]){ try{ const d = JSON.parse(await el.files[0].text()); if(d.formato !== 'cdg-import-1' && d.formato !== 'cdg-entradas-1') throw 0; S.p.imp = d; render(); }catch(e){ toast('Ese archivo no es el de importación'); } el.value = ''; return; }
   if(t === 'dsFoto' && el.files[0]){ const d = await comprimir(el.files[0]); if(d) S.p.d.foto = d; render(); return; }
   if(t === 'tecnico'){ const o = repo.orden(S.p.id); o.tecnico = el.value; repo.upsert('ordenes', o); toast(el.value ? 'Técnico asignado' : 'Sin técnico'); return; }
   if(t === 'vf'){ S.p.d[el.dataset.k] = el.value; if(el.dataset.k === 'clienteId') S.p.d.ordenId = ''; render(); return; }
@@ -3261,6 +3318,7 @@ function crearNube(){
     escuchar(cb){ return sb.channel('docs-cambios').on('postgres_changes', {event:'*', schema:'public', table:'docs'}, p => { if(p.new && p.new.col) cb(p.new); }).subscribe(); },
     async subirFoto(path, blob){ const {error} = await sb.storage.from('fotos').upload(path, blob, {contentType:'image/jpeg', upsert:false}); if(error) throw error; },
     async urlsFotos(paths){ const {data, error} = await sb.storage.from('fotos').createSignedUrls(paths, 7 * 86400); if(error) throw error; return data || []; },
+    async seguimiento(token){ const {data, error} = await sb.rpc('seguimiento_orden', {p_token:token}); if(error) throw error; return data; },
     async fichaPublica(token){ const {data, error} = await sb.rpc('ficha_maquina', {p_token:token}); if(error) throw error; return data; },
     async arca(body){ const {data, error} = await sb.functions.invoke('arca', {body}); if(error){ let msg = error.message; try{ const j = await error.context.json(); msg = j.error || msg; }catch(e){} throw new Error(/Failed to send|fetch/i.test(msg) ? 'No se pudo llegar a la función de ARCA. ¿La creaste en Supabase y hay señal?' : msg); } return data; },
     async historial(n){ const {data, error} = await sb.from('historial').select('col,doc_id,accion,por,cuando,antes,despues').order('cuando', {ascending:false}).limit(n || 200); if(error) throw error; return data || []; }
@@ -3404,6 +3462,8 @@ function empezarUI(){
   const h = (location.hash || '').slice(1); S.view = TOP.includes(h) ? h : 'inicio';
   if(window.__tokenMaquina){ const e = repo.db.equipos.find(x => x.token === window.__tokenMaquina); window.__tokenMaquina = null; try{ history.replaceState(null, '', '/'); }catch(er){}
     if(e){ S.stack = [{view:'inicio', p:{}}]; S.view = 'maquina'; S.p = {id:e.id}; } }
+  if(window.__tokenOrden){ const o = repo.db.ordenes.find(x => x.token === window.__tokenOrden); window.__tokenOrden = null; try{ history.replaceState(null, '', '/'); }catch(er){}
+    if(o){ S.stack = [{view:'inicio', p:{}}]; S.view = 'orden'; S.p = {id:o.id}; } }
   repo.guardar(); render(); estadoSync();
 }
 /* guardar: copia local inmediata y, un instante después, sube lo que cambió */
@@ -3475,10 +3535,13 @@ window.addEventListener('hashchange', () => { const h = location.hash.slice(1); 
 if('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 (async () => {
   const tokM = (location.pathname.match(/^\/m\/([a-z0-9]{8,32})\/?$/i) || [])[1]; if(tokM) window.__tokenMaquina = tokM;
+  const tokO = (location.pathname.match(/^\/o\/([a-z0-9]{8,32})\/?$/i) || [])[1]; if(tokO) window.__tokenOrden = tokO;
   S.view = 'cargando'; S.p = {}; render();
   if(!nube){ S.view = 'ingresar'; render(); return; }
   try{ const ses = await nube.sesion(); if(ses && ses.user){ await entrarConSesion(ses.user); return; } }
   catch(e){ const c = (() => { try{ return JSON.parse(localStorage.getItem(CACHE) || 'null'); }catch(e2){ return null; } })(); if(c && c.uid){ await entrarConSesion({id:c.uid}); return; } }
+  if(tokO){ S.view = 'seguimiento'; S.p = {}; render();
+    nube.seguimiento(tokO).then(d => { S.p = d ? {d} : {error:'Este link ya no está activo. Escribinos por WhatsApp.'}; render(); }).catch(() => { S.p = {error:'No hay señal para ver tu orden. Probá de nuevo en un rato.'}; render(); }); return; }
   if(tokM){ S.view = 'publica'; S.p = {}; render();
     nube.fichaPublica(tokM).then(d => { S.p = d ? {d} : {error:'No encontramos esta máquina. Escribinos por WhatsApp.'}; render(); }).catch(() => { S.p = {error:'No hay señal para ver la ficha. Probá de nuevo en un rato.'}; render(); }); return; }
   S.view = 'ingresar'; S.p = {}; render();
