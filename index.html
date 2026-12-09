@@ -2284,7 +2284,7 @@ V.config = () => {
     <div class="grid2"><label class="f"><span>Km sin cargo de traslado</span><input class="in num" id="cf-abk" inputmode="numeric" value="${cf.abono.kmGratis}"></label><label class="f"><span>Traslado por km ($)</span><input class="in num" id="cf-abtk" inputmode="numeric" value="${cf.abono.trasladoKm}"></label></div>
     <h2>Importar del AppSheet</h2>
     <div class="card" style="gap:8px">${repo.db.importado ? `<span class="small b" style="color:var(--good-ink)">Importado el ${fecha(repo.db.importado.fecha)}: ${repo.db.importado.clientes} clientes, ${repo.db.importado.ordenes} órdenes y ${repo.db.importado.items} ítems.</span>` : '<span class="small muted b">Cargá el archivo de importación que te mandé. Suma tus clientes, órdenes e ítems del AppSheet a la nube; tu AppSheet no se toca. Hacelo una sola vez.</span>'}
-      ${S.p.imp && S.p.imp.formato === 'cdg-entradas-1' ? cajaEntradas(S.p.imp) : S.p.imp ? `<div class="warnbox"><span class="b">El archivo trae ${S.p.imp.resumen.clientes} clientes, ${S.p.imp.resumen.equipos} equipos, ${S.p.imp.resumen.ordenes} órdenes (del ${fecha(S.p.imp.resumen.desde + 'T12:00')} al ${fecha(S.p.imp.resumen.hasta + 'T12:00')}) y ${S.p.imp.resumen.items} ítems.</span><span class="small b">Se suman a la nube y los ven todos. Si ya estaban, se actualizan; no se duplican.</span><div class="grid2"><button type="button" class="btn btn-line" data-a="impNo">Cancelar</button><button type="button" class="btn btn-main" data-a="impSi">Importar</button></div></div>` : `<label class="btn btn-soft" style="cursor:pointer">Elegir archivo de importación<input type="file" accept=".json,application/json" data-in="importar" hidden></label>`}
+      ${S.p.imp && S.p.imp.formato === 'cdg-items-1' ? cajaPrecios(S.p.imp) : S.p.imp && S.p.imp.formato === 'cdg-entradas-1' ? cajaEntradas(S.p.imp) : S.p.imp ? `<div class="warnbox"><span class="b">El archivo trae ${S.p.imp.resumen.clientes} clientes, ${S.p.imp.resumen.equipos} equipos, ${S.p.imp.resumen.ordenes} órdenes (del ${fecha(S.p.imp.resumen.desde + 'T12:00')} al ${fecha(S.p.imp.resumen.hasta + 'T12:00')}) y ${S.p.imp.resumen.items} ítems.</span><span class="small b">Se suman a la nube y los ven todos. Si ya estaban, se actualizan; no se duplican.</span><div class="grid2"><button type="button" class="btn btn-line" data-a="impNo">Cancelar</button><button type="button" class="btn btn-main" data-a="impSi">Importar</button></div></div>` : `<label class="btn btn-soft" style="cursor:pointer">Elegir archivo de importación<input type="file" accept=".json,application/json" data-in="importar" hidden></label>`}
       ${(() => { try{ return localStorage.getItem(KEY + '-respaldo') ? '<button type="button" class="btn btn-line btn-sm" data-a="impDeshacer">Deshacer la importación (volver al respaldo)</button>' : ''; }catch(e){ return ''; } })()}</div>
     <h2>Cuentas</h2>
     <span class="small muted b">Cada persona entra con su email y contraseña. Las cuentas se crean en Supabase → Authentication → Users, y el rol se asigna con el código de roles.</span>
@@ -2896,6 +2896,24 @@ function importarEntradas(d){
   return {nuevos, completados, eqN};
 }
 
+/* ===== lista de precios del AppSheet: artículos y servicios ===== */
+function cajaPrecios(d){
+  const r = d.resumen, ya = new Set(repo.db.items.map(i => i.id)), nombres = new Set(repo.db.items.filter(i => !String(i.id).startsWith('ap')).map(i => norm(i.nombre)));
+  const existen = d.items.filter(i => ya.has(i.id) || nombres.has(norm(i.nombre))).length;
+  return `<div class="warnbox"><span class="b">Lista de precios: ${r.items} artículos (${r.repuestos} repuestos y ${r.servicios} servicios)</span>
+    <span class="small b">${existen ? `${existen} ya están en el inventario: se les actualiza el precio y la descripción, sin tocar el stock ni el costo. ` : ''}${r.items - existen} se agregan como nuevos. ${r.conStock} traen stock cargado; el resto queda sin control de stock hasta que lo cargues.</span>
+    <div class="grid2"><button type="button" class="btn btn-line" data-a="impNo">Cancelar</button><button type="button" class="btn btn-main" data-a="impPrecios">Cargar lista</button></div></div>`;
+}
+function importarPrecios(d){
+  const db = repo.db, porId = new Map(db.items.map(i => [i.id, i])), porNom = new Map(db.items.filter(i => !String(i.id).startsWith('ap')).map(i => [norm(i.nombre), i])), usados = new Set(); let nuevos = 0, actualizados = 0;
+  d.items.forEach(x => {
+    let it = porId.get(x.id); if(!it){ const m = porNom.get(norm(x.nombre)); if(m && !usados.has(m.id)) it = m; }
+    if(it){ usados.add(it.id); if(it.precio !== x.precio || (x.detalle && it.detalle !== x.detalle)){ it.precio = x.precio; if(x.detalle) it.detalle = x.detalle; actualizados++; } }
+    else { const n = {...x}; db.items.push(n); porId.set(n.id, n); nuevos++; }
+  });
+  return {nuevos, actualizados};
+}
+
 /* ================= eventos ================= */
 document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-a]'); if(!el) return;
@@ -3055,6 +3073,7 @@ document.addEventListener('click', async (ev) => {
     case 'catalogo': ir('catalogo', {id}); break;
     case 'catSel': S.p.sel[id] = !S.p.sel[id]; render(); break;
     case 'impNo': S.p.imp = null; render(); break;
+    case 'impPrecios': { const r = importarPrecios(S.p.imp); S.p.imp = null; repo.guardar(); toast(`Listo: ${r.nuevos} artículos nuevos y ${r.actualizados} con precio actualizado`); render(); break; }
     case 'impEntradas': { const r = importarEntradas(S.p.imp); S.p.imp = null; repo.guardar(); toast(`Listo: ${r.nuevos} clientes nuevos, ${r.completados} completados y ${r.eqN} equipos`); render(); break; }
     case 'impSi': { if(nube){ importarNube(S.p.imp); break; } const d = S.p.imp; try{ localStorage.setItem(KEY + '-respaldo', JSON.stringify(db)); }catch(e){}
       Object.assign(db, {items:d.items, clientes:d.clientes, equipos:d.equipos, ordenes:d.ordenes, visitas:d.visitas, sigNum:d.sigNum, piden:[], modelos:[], abonos:[], sorteos:[], avisosZona:{}, capDia:{}});
@@ -3143,7 +3162,7 @@ document.addEventListener('change', async (ev) => {
   if(t === 'venc'){ const x = repo.db.vehiculo.venc.find(y => y.id === el.dataset.k); x.fecha = el.value; repo.guardar(); render(); return; }
   if(t === 'ab' || t === 'dsSel'){ S.p.d[el.dataset.k] = el.value; render(); return; }
   if(t === 'ds'){ render(); return; }
-  if(t === 'importar' && el.files[0]){ try{ const d = JSON.parse(await el.files[0].text()); if(d.formato !== 'cdg-import-1' && d.formato !== 'cdg-entradas-1') throw 0; S.p.imp = d; render(); }catch(e){ toast('Ese archivo no es el de importación'); } el.value = ''; return; }
+  if(t === 'importar' && el.files[0]){ try{ const d = JSON.parse(await el.files[0].text()); if(!['cdg-import-1', 'cdg-entradas-1', 'cdg-items-1'].includes(d.formato)) throw 0; S.p.imp = d; render(); }catch(e){ toast('Ese archivo no es el de importación'); } el.value = ''; return; }
   if(t === 'dsFoto' && el.files[0]){ const d = await comprimir(el.files[0]); if(d) S.p.d.foto = d; render(); return; }
   if(t === 'tecnico'){ const o = repo.orden(S.p.id); o.tecnico = el.value; repo.upsert('ordenes', o); toast(el.value ? 'Técnico asignado' : 'Sin técnico'); return; }
   if(t === 'vf'){ S.p.d[el.dataset.k] = el.value; if(el.dataset.k === 'clienteId') S.p.d.ordenId = ''; render(); return; }

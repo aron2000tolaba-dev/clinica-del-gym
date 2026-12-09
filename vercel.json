@@ -1,4 +1,4 @@
 {
-  "rewrites": [{ "source": "/m/:token", "destination": "/index.html" }],
+  "rewrites": [{ "source": "/m/:token", "destination": "/index.html" }, { "source": "/o/:token", "destination": "/index.html" }],
   "headers": [{ "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }]
 }
