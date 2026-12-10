@@ -174,6 +174,8 @@ nav.bottom button.on{color:var(--blue);font-weight:800}
 }
 #sync-pill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(78px + env(safe-area-inset-bottom));z-index:60;padding:7px 14px;border-radius:999px;font-size:12px;font-weight:800;box-shadow:0 2px 10px rgba(0,0,0,.22);max-width:92vw;text-align:center}
 .sync-off{background:#5C4400;color:#FFF7D6}.sync-up{background:#2F4A73;color:#FFFFFF}
+.mini-it{border-radius:10px;overflow:hidden;flex-shrink:0;background:var(--surface-2);display:block}.mini-it img{width:100%;height:100%;object-fit:cover;display:block}
+.foto-it{border-radius:16px;overflow:hidden;background:var(--surface-2);aspect-ratio:4/3;width:100%;max-width:420px;align-self:center;display:flex;align-items:center;justify-content:center}.foto-it img{width:100%;height:100%;object-fit:contain;display:block;background:#FFFFFF}
 </style>
 
 <script src="vendor/supabase.js"></script>
@@ -846,6 +848,10 @@ V.inventario = () => {
   return header({kicker:'Clínica del Gym', titulo:'Inventario', derecha:`<button class="btn btn-main btn-sm" data-a="nuevoItem">${ic('plus',18,2.6)} Nuevo</button>`, extra:tabs('inv',['Stock','Lo que piden','Proveedores'])}) +
     `<div class="main gut">${t==='Stock'?invStock():t==='Lo que piden'?invPiden():invProv()}</div>` + nav();
 };
+/* fotos de los artículos: las del AppSheet están en /productos, las nuevas en Storage */
+const fotoItem = it => it ? (it.foto || (/^ap[0-9a-f]{8}$/.test(it.id) ? 'productos/' + it.id + '.jpg' : '')) : '';
+const imgItem = (it, alt) => { const f = fotoItem(it); if(!f) return ''; return f.startsWith('sb:') ? fotoTag(f, alt) : `<img src="${esc(f)}" alt="${esc(alt || '')}" loading="lazy" onerror="this.parentNode.remove()">`; };
+const miniItem = (it, t = 52) => fotoItem(it) ? `<span class="mini-it" style="width:${t}px;height:${t}px">${imgItem(it, it.nombre)}</span>` : '';
 function invStock(){
   const q = norm(S.q.inv || ''), f = S.filtro.inv || 'Todos';
   let lista = repo.db.items.slice().sort((a,b) => a.nombre.localeCompare(b.nombre));
@@ -856,7 +862,7 @@ function invStock(){
       <label class="btn btn-dark" style="width:52px;min-height:52px;padding:0" aria-label="Escanear código de barras o QR con una foto">${ic('barcode',24,2)}<input type="file" accept="image/*" capture="environment" id="scan-inv" data-in="scan" hidden></label></div>
     <div class="chips">${['Todos','Repuestos','Servicios','Stock bajo'].map(x => `<button class="chip ${x===f?'on':''}" data-a="filtro" data-k="inv" data-v="${x}">${x}</button>`).join('')}</div>
     ${bajos && f!=='Stock bajo' ? `<button class="card" data-a="tab" data-k="inv" data-v="Proveedores" style="flex-direction:row;align-items:center;border:0;background:var(--warn-soft);text-align:left"><span class="avatar" style="background:var(--accent);color:var(--accent-ink)">${bajos}</span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span class="b">Repuestos con stock bajo</span><span class="small b" style="color:var(--warn-ink)">Tocá para armar el pedido a cada proveedor</span></span></button>` : ''}
-    ${lista.length ? lista.map(i => `<button class="card" data-a="editarItem" data-id="${i.id}" style="flex-direction:row;align-items:center;border:0;text-align:left;gap:12px">
+    ${lista.length ? lista.map(i => `<button class="card" data-a="editarItem" data-id="${i.id}" style="flex-direction:row;align-items:center;border:0;text-align:left;gap:12px">${miniItem(i, 58)}
       <span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px"><span class="b" style="font-size:16px">${esc(i.nombre)}</span><span class="small muted">${esc(i.codigo)}${i.prov && repo.prov(i.prov)?' · '+esc(repo.prov(i.prov).nombre):''}</span><span class="b num">${plata(i.precio)}</span></span>${stockBox(i)}</button>`).join('') : `<div class="empty">No hay ítems con ese nombre o código.</div>`}`;
 }
 function invPiden(){
@@ -888,6 +894,8 @@ V.itemForm = () => {
   const d = S.p.d || (S.p.d = ed ? {...ed} : {nombre:'', tipo:'repuesto', codigo:'', precio:'', costo:'', stock:0, min:1, prov:'', garantia:'3 meses'});
   const g = Number(d.precio||0) - Number(d.costo||0);
   return header({titulo: ed ? 'Editar ítem' : 'Nuevo ítem', atras:'Inventario'}) + `<form class="main gut" id="f-item" novalidate>
+    ${fotoItem(d) ? `<div class="foto-it">${imgItem(d, d.nombre)}</div>` : ''}
+    <label class="btn btn-soft" style="cursor:pointer">${ic('cam', 22, 2)} ${fotoItem(d) ? 'Cambiar foto' : 'Sacar o elegir foto'}<input type="file" accept="image/*" data-in="itFoto" hidden></label>
     <div class="grid2">${['repuesto','servicio'].map(t => `<button type="button" class="btn ${d.tipo===t?'':'btn-line'}" style="min-height:58px;flex-direction:column;gap:0;${d.tipo===t?'background:var(--blue-soft);color:var(--blue-ink);border:2.5px solid var(--blue)':''}" data-a="itemTipo" data-v="${t}">${t==='repuesto'?'Repuesto':'Servicio'}<span class="tiny">${t==='repuesto'?'con stock':'sin límite'}</span></button>`).join('')}</div>
     <label class="f"><span>Nombre</span><input class="in" id="it-nombre" value="${esc(d.nombre)}" data-in="item" data-k="nombre"></label>
     <label class="f"><span>Código de barras, QR o código propio</span><span class="row"><input class="in" id="it-codigo" value="${esc(d.codigo)}" data-in="item" data-k="codigo" style="flex:1;min-width:0"><label class="btn btn-dark" style="min-height:52px">Escanear<input type="file" accept="image/*" capture="environment" id="scan-item" data-in="scanItem" hidden></label></span></label>
@@ -3151,6 +3159,7 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', async (ev) => {
   const el = ev.target, t = el.dataset.in; if(!t) return;
   if(t.startsWith('mq')){ await cambioMq(t, el); return; }
+  if(t === 'itFoto'){ if(el.files[0]){ toast('Subiendo la foto…'); const f = await guardarFoto(el.files[0], 'items/' + (S.p.id || 'nuevo')); if(f){ S.p.d.foto = f; toast('Foto lista: tocá Guardar ítem'); } render(); } return; }
   if(t.startsWith('arca')){ cambioArca(t, el); return; }
   if(t.startsWith('mp')){ cambioMP(t, el); return; }
   if(t === 'cliChk'){ S.p.d[el.dataset.k] = el.checked; return; }
