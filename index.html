@@ -849,8 +849,34 @@ V.inventario = () => {
     `<div class="main gut">${t==='Stock'?invStock():t==='Lo que piden'?invPiden():invProv()}</div>` + nav();
 };
 /* fotos de los artículos: las del AppSheet están en /productos, las nuevas en Storage */
-const fotoItem = it => it ? (it.foto || (/^ap[0-9a-f]{8}$/.test(it.id) ? 'productos/' + it.id + '.jpg' : '')) : '';
+const fotoItem = it => it ? (it.foto || (/^ap[0-9a-f]{8}$/.test(it.id) ? (repo.db.config.fotosNube && typeof nube !== 'undefined' && nube && nube.urlProducto ? nube.urlProducto(it.id + '.jpg?v=' + repo.db.config.fotosNube) : 'productos/' + it.id + '.jpg') : '')) : '';
 const imgItem = (it, alt) => { const f = fotoItem(it); if(!f) return ''; return f.startsWith('sb:') ? fotoTag(f, alt) : `<img src="${esc(f)}" alt="${esc(alt || '')}" loading="lazy" onerror="this.parentNode.remove()">`; };
+/* subir las fotos de los productos a la nube desde el zip, sin pasar por GitHub */
+const LIB_ZIP = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
+function cajaFotosProductos(){
+  const fz = S.p.fz, cf = repo.db.config;
+  return `<div class="main gut" style="padding-top:0"><div class="card" style="gap:8px"><h2>Fotos de los productos</h2>
+    ${fz ? `<span class="b">${fz.fin ? 'Listo' : 'Subiendo'}: ${fz.hechas} de ${fz.total}${fz.err ? ` · ${fz.err} con error` : ''}</span><div style="height:10px;border-radius:6px;background:var(--surface-2);overflow:hidden"><div style="height:100%;width:${fz.total ? Math.round(fz.hechas / fz.total * 100) : 0}%;background:var(--good-ink)"></div></div>${fz.msg ? `<span class="small b" style="color:var(--bad-ink)">${esc(fz.msg)}</span>` : ''}`
+      : `<span class="small muted b">${cf.fotosNube ? 'Las fotos ya están en la nube. Si tenés un zip nuevo, podés volver a subirlo.' : 'Elegí el archivo productos.zip que te mandé. Las fotos se suben a la nube y aparecen en el inventario.'}</span>`}
+    <label class="btn btn-main" style="cursor:pointer;${fz && !fz.fin ? 'pointer-events:none;opacity:.5' : ''}">Elegir productos.zip<input type="file" accept=".zip,application/zip" data-in="fotosZip" hidden></label></div></div>`;
+}
+async function subirFotosZip(file){
+  if(typeof nube === 'undefined' || !nube || !nube.subirProducto){ toast('Esto se hace desde la app instalada, con internet'); return; }
+  S.p.fz = {hechas:0, total:0, err:0}; render();
+  try{ await cargarScript(LIB_ZIP); }catch(e){ S.p.fz.msg = 'No se pudo cargar el lector de zip. Revisá la señal.'; S.p.fz.fin = true; render(); return; }
+  let zip; try{ zip = await window.JSZip.loadAsync(file); }catch(e){ S.p.fz.msg = 'Ese archivo no es un zip válido.'; S.p.fz.fin = true; render(); return; }
+  const fotos = Object.values(zip.files).filter(f => !f.dir && /(^|\/)ap[0-9a-f]{8}\.jpe?g$/i.test(f.name));
+  const fz = S.p.fz; fz.total = fotos.length; render();
+  if(!fotos.length){ fz.msg = 'El zip no trae fotos de productos (tienen que llamarse como ap1234abcd.jpg).'; fz.fin = true; render(); return; }
+  let i = 0, ultimoError = '';
+  const trabajar = async () => { while(i < fotos.length){ const f = fotos[i++], nombre = f.name.split('/').pop().toLowerCase();
+    try{ await nube.subirProducto(nombre, await f.async('blob')); }catch(e){ fz.err++; ultimoError = (e && e.message) || ''; } fz.hechas++; if(fz.hechas % 10 === 0 || fz.hechas === fz.total) render(); } };
+  await Promise.all([trabajar(), trabajar(), trabajar(), trabajar()]);
+  fz.fin = true;
+  if(fz.err === fz.total){ fz.msg = 'No se pudo subir ninguna: ¿corriste 8-fotos-productos.sql en Supabase? (' + ultimoError + ')'; }
+  else { repo.db.config.fotosNube = Date.now(); repo.guardar(); toast('Fotos subidas: ' + (fz.total - fz.err)); }
+  render();
+}
 const miniItem = (it, t = 52) => fotoItem(it) ? `<span class="mini-it" style="width:${t}px;height:${t}px">${imgItem(it, it.nombre)}</span>` : '';
 function invStock(){
   const q = norm(S.q.inv || ''), f = S.filtro.inv || 'Todos';
@@ -2296,7 +2322,7 @@ V.config = () => {
       ${(() => { try{ return localStorage.getItem(KEY + '-respaldo') ? '<button type="button" class="btn btn-line btn-sm" data-a="impDeshacer">Deshacer la importación (volver al respaldo)</button>' : ''; }catch(e){ return ''; } })()}</div>
     <h2>Cuentas</h2>
     <span class="small muted b">Cada persona entra con su email y contraseña. Las cuentas se crean en Supabase → Authentication → Users, y el rol se asigna con el código de roles.</span>
-    <button type="submit" class="btn btn-main btn-big">Guardar configuración</button></form>`;
+    <button type="submit" class="btn btn-main btn-big">Guardar configuración</button></form>` + (esAdmin() ? cajaFotosProductos() : '');
 };
 
 /* ===== selector de ítems (hoja inferior) ===== */
@@ -3159,6 +3185,7 @@ document.addEventListener('input', (ev) => {
 document.addEventListener('change', async (ev) => {
   const el = ev.target, t = el.dataset.in; if(!t) return;
   if(t.startsWith('mq')){ await cambioMq(t, el); return; }
+  if(t === 'fotosZip'){ if(el.files[0]) await subirFotosZip(el.files[0]); el.value = ''; return; }
   if(t === 'itFoto'){ if(el.files[0]){ toast('Subiendo la foto…'); const f = await guardarFoto(el.files[0], 'items/' + (S.p.id || 'nuevo')); if(f){ S.p.d.foto = f; toast('Foto lista: tocá Guardar ítem'); } render(); } return; }
   if(t.startsWith('arca')){ cambioArca(t, el); return; }
   if(t.startsWith('mp')){ cambioMP(t, el); return; }
@@ -3344,6 +3371,8 @@ function crearNube(){
     },
     async subir(rows){ const {error} = await sb.from('docs').upsert(rows, {onConflict:'col,id'}); if(error) throw error; },
     escuchar(cb){ return sb.channel('docs-cambios').on('postgres_changes', {event:'*', schema:'public', table:'docs'}, p => { if(p.new && p.new.col) cb(p.new); }).subscribe(); },
+    async subirProducto(path, blob){ const {error} = await sb.storage.from('productos').upload(path, blob, {contentType:'image/jpeg', upsert:true}); if(error) throw error; },
+    urlProducto(path){ return NUBE_URL + '/storage/v1/object/public/productos/' + path; },
     async subirFoto(path, blob){ const {error} = await sb.storage.from('fotos').upload(path, blob, {contentType:'image/jpeg', upsert:false}); if(error) throw error; },
     async urlsFotos(paths){ const {data, error} = await sb.storage.from('fotos').createSignedUrls(paths, 7 * 86400); if(error) throw error; return data || []; },
     async seguimiento(token){ const {data, error} = await sb.rpc('seguimiento_orden', {p_token:token}); if(error) throw error; return data; },
