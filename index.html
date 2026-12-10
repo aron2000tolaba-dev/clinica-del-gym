@@ -176,6 +176,13 @@ nav.bottom button.on{color:var(--blue);font-weight:800}
 .sync-off{background:#5C4400;color:#FFF7D6}.sync-up{background:#2F4A73;color:#FFFFFF}
 .mini-it{border-radius:10px;overflow:hidden;flex-shrink:0;background:var(--surface-2);display:block}.mini-it img{width:100%;height:100%;object-fit:cover;display:block}
 .foto-it{border-radius:16px;overflow:hidden;background:var(--surface-2);aspect-ratio:4/3;width:100%;max-width:420px;align-self:center;display:flex;align-items:center;justify-content:center}.foto-it img{width:100%;height:100%;object-fit:contain;display:block;background:#FFFFFF}
+body.protegido{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body.protegido img{pointer-events:none;-webkit-user-drag:none}
+.marca{position:fixed;inset:0;pointer-events:none;z-index:40;background-repeat:repeat}
+.tapa{display:none}
+body.tapado .inf-cuerpo{filter:blur(22px)}
+body.tapado .tapa{display:flex;position:fixed;inset:0;z-index:45;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(255,255,255,.7);font-weight:800;font-size:18px;cursor:pointer}
+@media print{body.protegido #app,body.protegido .marca{display:none!important}body.protegido::after{content:'Este informe no se puede imprimir.';display:block;padding:40px;font:700 20px sans-serif}}
 </style>
 
 <script src="vendor/supabase.js"></script>
@@ -426,7 +433,7 @@ function header({kicker='', titulo, atras=null, derecha='', extra=''}){
 }
 function nav(){
   const n = [['inicio','Inicio'],['clientes','Clientes'],['agenda','Agenda'],['inventario','Inventario'],['mas','Más']];
-  const act = TOP.includes(S.view) ? S.view : ({ficha:'clientes',clienteForm:'clientes',orden:'clientes',ordenNueva:'clientes',doc:'clientes',itemForm:'inventario',provForm:'inventario',config:'mas',ordenEditar:'clientes',historial:'mas',mapa:'clientes',seguimiento:'clientes',bot:'mas',factura:'clientes',arca:'mas',mp:'mas',sueldos:'mas',sedes:'mas',sede:'mas',maquina:'mas',trabajo:'mas',publica:'mas',avisos:'mas',vehiculo:'mas',herramientas:'mas',abonos:'mas',abonoForm:'mas',certMant:'mas',desuso:'mas',desusoForm:'mas',empleados:'mas',empleado:'mas',resumen:'mas',sorteo:'mas',vistaCliente:'clientes',certReventa:'clientes',catalogo:'clientes',modelos:'mas',modelo:'mas',modeloForm:'mas',numeros:'mas',deudores:'mas',gasto:'inicio',visitaForm:'agenda'}[S.view] || 'inicio');
+  const act = TOP.includes(S.view) ? S.view : ({ficha:'clientes',clienteForm:'clientes',orden:'clientes',ordenNueva:'clientes',doc:'clientes',itemForm:'inventario',provForm:'inventario',config:'mas',ordenEditar:'clientes',historial:'mas',mapa:'clientes',seguimiento:'clientes',informeLink:'mas',informePub:'mas',bot:'mas',factura:'clientes',arca:'mas',mp:'mas',sueldos:'mas',sedes:'mas',sede:'mas',maquina:'mas',trabajo:'mas',publica:'mas',avisos:'mas',vehiculo:'mas',herramientas:'mas',abonos:'mas',abonoForm:'mas',certMant:'mas',desuso:'mas',desusoForm:'mas',empleados:'mas',empleado:'mas',resumen:'mas',sorteo:'mas',vistaCliente:'clientes',certReventa:'clientes',catalogo:'clientes',modelos:'mas',modelo:'mas',modeloForm:'mas',numeros:'mas',deudores:'mas',gasto:'inicio',visitaForm:'agenda'}[S.view] || 'inicio');
   return `<nav class="bottom">${n.map(([k,t]) => `<button class="${k===act?'on':''}" data-a="nav" data-v="${k}">${ic(k,24)}${t}</button>`).join('')}</nav>` + menuLateral();
 }
 /* En la compu: menú a la izquierda con todas las secciones (según el rol) y el logo */
@@ -2350,6 +2357,7 @@ function render(){
   if(document.querySelector('img[data-sb]')) hidratarFotos();
   if(document.getElementById('firma-pad')) initFirma();
   if(document.querySelector('.doc')) hojasA4();
+  if(document.querySelector('[data-marca]')) pintarMarca();
   if(foco){ const el = document.getElementById(foco); if(el && el.tagName === 'INPUT'){ el.focus(); try{ el.setSelectionRange(pos, pos); }catch(e){} } }
 }
 
@@ -2473,6 +2481,8 @@ V.sede = () => {
       <span class="small muted b">Fallas en los últimos 12 meses: ${repo.db.trabajos.filter(t => t.sedeId === s.id && t.tipo === 'Correctivo' && Date.now() - new Date(t.fecha) < 365 * 864e5).length} en ${ms.length} máquinas</span></div>` : `<div class="note">Esta sede no tiene abono. Si lo contratan, los trabajos se marcan solos como "entra en el abono".</div>`}
     ${pend.length ? `<div class="warnbox"><span class="b">Para cobrar aparte: ${pend.length} trabajo${pend.length === 1 ? '' : 's'} · ${plata(pend.reduce((x, t) => x + montoTrabajo(t), 0))}</span><span class="small b">${esc(pend.map(t => (repo.equipo(t.equipoId) || {}).codigo).join(', '))}</span><button class="btn btn-main btn-sm" data-a="mqOrdenCobro" data-id="${s.id}">Armar orden de cobro</button></div>` : ''}
     <div class="grid2"><button class="btn btn-dark" data-a="mqEtiquetas" data-id="${s.id}">Hoja de etiquetas (PDF)</button><button class="btn btn-soft" data-a="mqNueva" data-id="${s.id}">+ Agregar máquina</button></div>
+    <div class="grid2"><button class="btn btn-main" data-a="mqInforme" data-id="${s.id}">Informe de estado (PDF)</button><button class="btn btn-wa" data-a="mqInforme" data-id="${s.id}" data-v="enviar">Mandar informe</button></div>
+    ${esAdmin() ? `<button class="btn btn-dark" data-a="mqInfLink" data-id="${s.id}">Informe para ver online (sin descarga)</button>` : ''}
     ${!dominioApp() ? `<div class="warnbox"><span class="b">Antes de imprimir etiquetas</span><span class="small b">Cargá la dirección propia de la app en Configuración (por ejemplo https://clinicadelgym.com.ar). Es lo que queda impreso en el QR.</span></div>` : ''}
     <div class="chips">${['Todas', 'Con falla', ...cats].map(x => `<button class="chip ${x === f ? 'on' : ''}" data-a="filtro" data-k="mq" data-v="${x}">${x === 'Todas' ? x : x.charAt(0) + x.slice(1).toLowerCase()}</button>`).join('')}</div>
     ${S.p.nueva ? `<form class="card" id="f-mq-nueva" novalidate><h2>Nueva máquina · ${esc(siguienteCodigo(s))}</h2>
@@ -2567,6 +2577,129 @@ async function etiquetasPDF(maqs, nombre){
   });
   await entregarPDF(pdf.output('blob'), nombre);
 }
+/* ---- informe de estado de una sede: PDF de varias hojas para mandarle al gimnasio (sin precios) ---- */
+async function informeSedePDF(s, enviar){
+  if(!s) return; toast('Armando el informe…');
+  try{ await cargarScript(LIB_PDF); }catch(e){ toast('No se pudo cargar el generador de PDF. Probá con señal.'); return; }
+  const cf = repo.db.config, c = repo.cliente(s.clienteId) || {}, ms = maquinasDe(s.id), hace = Date.now() - 365 * 864e5;
+  const pdf = new window.jspdf.jsPDF({unit:'mm', format:'a4'}), W = 210, M = 14;
+  const info = ms.map(e => { const ts = trabajosMq(e.id), u = ts[0], obs = u ? Object.entries(u.check || {}).filter(([, r]) => r === 'Falla' || r === 'Observado').map(([p, r]) => p + (r === 'Falla' ? ' (falla)' : ' (revisar)')) : [];
+    return {e, u, obs, anio:ts.filter(t => new Date(t.fecha) > hace), prox:ts.map(t => t.proxima).filter(Boolean).sort().pop() || ''}; });
+  const cuenta = k => ms.filter(e => (e.estado || 'Operativa') === k).length, tAnio = info.flatMap(x => x.anio);
+  const fechaCorta = iso => iso ? new Date(iso.length === 10 ? iso + 'T12:00' : iso).toLocaleDateString('es-AR') : '—';
+  let y = 0, pag = 0;
+  const pie = () => { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(120); pdf.text(`${cf.negocio || 'Clínica del Gym'} · ${cf.telefono || ''} · Informe de ${s.nombre} · hoja ${pag}`, M, 290); pdf.setTextColor(0); };
+  const hoja = () => { if(pag) { pie(); pdf.addPage(); } pag++; y = 16; };
+  const titulo = t => { if(y > 262) hoja(); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.text(t, M, y); y += 6; };
+  hoja();
+  pdf.setFillColor(47, 74, 115); pdf.rect(0, 0, W, 30, 'F'); pdf.setTextColor(255); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(18); pdf.text('CLÍNICA DEL GYM', M, 13);
+  pdf.setFontSize(11); pdf.setFont('helvetica', 'normal'); pdf.text('Informe de estado de los equipos', M, 20); pdf.text(`${s.nombre}${c.nombre && c.nombre !== s.nombre ? ' · ' + c.nombre : ''} · ${new Date().toLocaleDateString('es-AR', {day:'numeric', month:'long', year:'numeric'})}`, M, 26); pdf.setTextColor(0); y = 40;
+  titulo('Resumen');
+  const res = [['Equipos', ms.length], ['Funcionando', cuenta('Operativa')], ['Con falla', cuenta('Con falla')], ['Fuera de servicio', cuenta('Fuera de servicio')], ['Trabajos en el último año', tAnio.length], ['Preventivos', tAnio.filter(t => t.tipo === 'Preventivo').length], ['Reparaciones', tAnio.filter(t => t.tipo === 'Correctivo').length]];
+  pdf.setFontSize(10); res.forEach(([k, v], i) => { const x = M + (i % 4) * 46, yy = y + Math.floor(i / 4) * 14; pdf.setDrawColor(210); pdf.roundedRect(x, yy - 4, 43, 12, 2, 2); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(13); pdf.text(String(v), x + 3, yy + 2.5); pdf.setFont('helvetica', 'normal'); pdf.setFontSize(7.5); pdf.text(k, x + 3, yy + 6.5); });
+  y += 32;
+  const prox = info.map(x => x.prox).filter(p => p && p >= ymdLocal(new Date())).sort()[0];
+  pdf.setFontSize(10); pdf.setFont('helvetica', 'normal'); pdf.text(`Próxima visita programada: ${prox ? fechaCorta(prox) : 'a coordinar'}`, M, y); y += 9;
+  const atender = info.filter(x => x.e.estado === 'Con falla' || x.e.estado === 'Fuera de servicio' || x.obs.length);
+  if(atender.length){ titulo('Para atender'); pdf.setFontSize(9);
+    atender.forEach(x => { const est = x.e.estado && x.e.estado !== 'Operativa' ? ' · ' + x.e.estado.toUpperCase() : ''; const txt = `${x.e.codigo} · ${nombreMq(x.e)}${est}${x.obs.length ? ': ' + x.obs.join(', ') : ''}`; const ls = pdf.splitTextToSize(txt, W - 2 * M - 4); if(y + ls.length * 4.5 > 282) hoja(); pdf.setFont('helvetica', 'normal'); pdf.text('•', M, y); pdf.text(ls, M + 4, y); y += ls.length * 4.5 + 1; }); y += 4; }
+  const col = [[M, 'Código', 18], [M + 18, 'Equipo', 46], [M + 64, 'Modelo', 24], [M + 88, 'Estado', 28], [M + 116, 'Último service', 40], [M + 156, 'Próxima', 26]];
+  const cab = () => { pdf.setFillColor(238, 241, 246); pdf.rect(M, y - 4.5, W - 2 * M, 7, 'F'); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); col.forEach(([x, t]) => pdf.text(t, x + 1, y)); y += 6; };
+  titulo('Detalle por equipo'); cab();
+  const COL_EST = {'Operativa':[14, 107, 68], 'Con falla':[163, 67, 10], 'Fuera de servicio':[164, 35, 26], 'Retirada':[110, 110, 110]};
+  info.forEach((x, i) => {
+    const eq = pdf.splitTextToSize(nombreMq(x.e), 44), mo = pdf.splitTextToSize(String(x.e.modelo || ''), 22), h = Math.max(eq.length, mo.length) * 4 + 2.5;
+    if(y + h > 282){ hoja(); cab(); }
+    if(i % 2){ pdf.setFillColor(248, 249, 251); pdf.rect(M, y - 4, W - 2 * M, h, 'F'); }
+    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); pdf.text(String(x.e.codigo), M + 1, y);
+    pdf.setFont('helvetica', 'normal'); pdf.text(eq, M + 19, y); pdf.text(mo, M + 65, y);
+    const est = x.e.estado || 'Operativa', cc = COL_EST[est] || [0, 0, 0]; pdf.setTextColor(cc[0], cc[1], cc[2]); pdf.setFont('helvetica', 'bold'); pdf.text(est === 'Operativa' ? 'Funciona' : est, M + 89, y); pdf.setTextColor(0); pdf.setFont('helvetica', 'normal');
+    pdf.text(x.u ? `${fechaCorta(x.u.fecha)} · ${x.u.tipo.toLowerCase()}` : 'Sin registro', M + 117, y); pdf.text(x.prox ? fechaCorta(x.prox) : '—', M + 157, y);
+    y += h;
+  });
+  y += 4; if(y > 270) hoja(); pdf.setFontSize(8.5); pdf.setTextColor(90);
+  pdf.text(pdf.splitTextToSize('Cada equipo tiene una etiqueta con código QR: al escanearla se ve su estado y su último service, y se puede reportar una falla por WhatsApp.', W - 2 * M), M, y); pdf.setTextColor(0);
+  pie();
+  const nombre = `Informe ${s.nombre} ${ymdLocal(new Date())}.pdf`, blob = pdf.output('blob');
+  if(enviar){ try{ const f = new File([blob], nombre, {type:'application/pdf'}); if(navigator.canShare && navigator.canShare({files:[f]})){ await navigator.share({files:[f], text:`Informe de estado de los equipos de ${s.nombre} · Clínica del Gym`}); return; } }catch(e){ if(e && e.name === 'AbortError') return; } toast('Desde la compu se descarga: después adjuntalo en WhatsApp'); }
+  await entregarPDF(blob, nombre);
+}
+/* ---- informe "solo para ver": link /i/<código> con vistas contadas, vencimiento y marca de agua ---- */
+function datosInforme(s){
+  const cf = repo.db.config, c = repo.cliente(s.clienteId) || {}, ms = maquinasDe(s.id), hace = Date.now() - 365 * 864e5;
+  const info = ms.map(e => { const ts = trabajosMq(e.id), u = ts[0], obs = u ? Object.entries(u.check || {}).filter(([, r]) => r === 'Falla' || r === 'Observado').map(([p, r]) => p + (r === 'Falla' ? ' (falla)' : ' (revisar)')) : [];
+    return {e, u, obs, anio:ts.filter(t => new Date(t.fecha) > hace), prox:ts.map(t => t.proxima).filter(Boolean).sort().pop() || ''}; });
+  const cuenta = k => ms.filter(e => (e.estado || 'Operativa') === k).length, tAnio = info.flatMap(x => x.anio);
+  return {sede:s.nombre, cliente:c.nombre && c.nombre !== s.nombre ? c.nombre : '', fecha:new Date().toISOString(), negocio:cf.negocio || 'Clínica del Gym', telefono:cf.telefono || '',
+    resumen:[['Equipos', ms.length], ['Funcionando', cuenta('Operativa')], ['Con falla', cuenta('Con falla')], ['Fuera de servicio', cuenta('Fuera de servicio')], ['Trabajos en el último año', tAnio.length], ['Preventivos', tAnio.filter(t => t.tipo === 'Preventivo').length], ['Reparaciones', tAnio.filter(t => t.tipo === 'Correctivo').length]],
+    proxima:info.map(x => x.prox).filter(p => p && p >= ymdLocal(new Date())).sort()[0] || '',
+    atender:info.filter(x => x.e.estado === 'Con falla' || x.e.estado === 'Fuera de servicio' || x.obs.length).map(x => ({codigo:x.e.codigo, equipo:nombreMq(x.e), estado:x.e.estado || 'Operativa', obs:x.obs})),
+    equipos:info.map(x => ({codigo:x.e.codigo, equipo:nombreMq(x.e), modelo:x.e.modelo || '', estado:x.e.estado || 'Operativa', ultimo:x.u ? x.u.fecha : '', tipo:x.u ? x.u.tipo : '', prox:x.prox}))};
+}
+const EST_INF = {'Operativa':['Funciona', 'p-good'], 'Con falla':['Con falla', 'p-warn'], 'Fuera de servicio':['Fuera de servicio', 'p-bad'], 'Retirada':['Retirada', 'p-gray']};
+function htmlInforme(d){
+  const fc = iso => iso ? new Date(iso.length === 10 ? iso + 'T12:00' : iso).toLocaleDateString('es-AR') : '—';
+  return `<div class="card" style="gap:4px"><span class="tiny b muted">INFORME DE ESTADO DE LOS EQUIPOS</span><span class="b" style="font-size:20px">${esc(d.sede)}</span>${d.cliente ? `<span class="small muted b">${esc(d.cliente)}</span>` : ''}<span class="small muted b">Al ${new Date(d.fecha).toLocaleDateString('es-AR', {day:'numeric', month:'long', year:'numeric'})}</span></div>
+    <div class="grid2" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${d.resumen.map(([k, v]) => `<div class="card" style="gap:0;padding:12px"><span class="num b" style="font-size:24px">${esc(v)}</span><span class="tiny b muted">${esc(k)}</span></div>`).join('')}</div>
+    <div class="card" style="gap:2px"><span class="tiny b muted">PRÓXIMA VISITA PROGRAMADA</span><span class="b">${d.proxima ? fc(d.proxima) : 'A coordinar'}</span></div>
+    ${d.atender.length ? `<h2>Para atender · ${d.atender.length}</h2><div class="list">${d.atender.map(x => `<div class="li" style="flex-direction:column;align-items:flex-start;gap:4px"><span class="b">${esc(x.codigo)} · ${esc(x.equipo)}</span>${x.estado !== 'Operativa' ? `<span class="pill ${(EST_INF[x.estado] || [])[1] || 'p-gray'}">${esc(x.estado)}</span>` : ''}${x.obs.length ? `<span class="small muted b">${esc(x.obs.join(', '))}</span>` : ''}</div>`).join('')}</div>` : ''}
+    <h2>Detalle por equipo · ${d.equipos.length}</h2>
+    <div class="list">${d.equipos.map(x => { const e = EST_INF[x.estado] || EST_INF.Operativa; return `<div class="li" style="align-items:flex-start"><span class="num b" style="width:74px;flex-shrink:0">${esc(x.codigo)}</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="b">${esc(x.equipo)}</span>${x.modelo ? `<span class="tiny muted b">${esc(x.modelo)}</span>` : ''}<span class="tiny b">Último service: ${x.ultimo ? fc(x.ultimo) + ' · ' + esc(String(x.tipo || '').toLowerCase()) : 'sin registro'} · Próxima: ${x.prox ? fc(x.prox) : '—'}</span></span><span class="pill ${e[1]}">${e[0]}</span></div>`; }).join('')}</div>
+    <span class="small muted b" style="text-align:center">Mantenimiento a cargo de ${esc(d.negocio)}${d.telefono ? ' · ' + esc(d.telefono) : ''}</span>`;
+}
+const linkInforme = token => (dominioApp() || (location.protocol === 'https:' && !/claude/.test(location.host) ? location.origin : 'https://clinica-del-gym.vercel.app')) + '/i/' + token;
+async function cargarInformes(id){ let L = null; try{ L = await nube.informes(id); }catch(e){} if(S.view === 'informeLink' && S.p.id === id){ S.p.lista = L; render(); } }
+V.informeLink = () => {
+  const s = sedeDe(S.p.id); if(!s) return V.sedes();
+  const vis = S.p.vistas || 2, dias = S.p.dias || 7, L = S.p.lista, fh = iso => new Date(iso).toLocaleString('es-AR', {day:'numeric', month:'numeric', hour:'2-digit', minute:'2-digit'});
+  const estado = r => !r.activo ? ['Dado de baja', 'p-gray'] : new Date(r.vence) < new Date() ? ['Vencido', 'p-gray'] : r.vistas >= r.max_vistas ? ['Ya se vio', 'p-gray'] : ['Activo', 'p-good'];
+  return header({kicker:esc(s.nombre), titulo:'Informe para ver online', atras:'Sede'}) + `<div class="main gut">
+    <div class="note">El gimnasio abre el link y ve el informe en el navegador, sin forma de bajarlo ni imprimirlo. Cada vez que lo abre cuenta como una vista; al llegar al límite o a la fecha, el link deja de mostrarlo. Lleva marca de agua con el nombre de la sede y la hora.</div>
+    <div class="card" style="gap:10px"><h2>Nuevo link</h2>
+      <span class="small b">¿Cuántas veces se puede abrir?</span>
+      <div class="chips">${[1, 2, 3, 5].map(n => `<button class="chip ${n === vis ? 'on' : ''}" data-a="mqInfSet" data-k="vistas" data-v="${n}">${n} ${n === 1 ? 'vez' : 'veces'}</button>`).join('')}</div>
+      <span class="small b">¿Hasta cuándo?</span>
+      <div class="chips">${[[1, '1 día'], [3, '3 días'], [7, '1 semana'], [30, '1 mes']].map(([n, t]) => `<button class="chip ${n === dias ? 'on' : ''}" data-a="mqInfSet" data-k="dias" data-v="${n}">${t}</button>`).join('')}</div>
+      <div class="grid2"><button class="btn btn-soft" data-a="mqInfPrevia" data-id="${s.id}">Vista previa</button><button class="btn btn-main" data-a="mqInfCrear" data-id="${s.id}">Crear link</button></div></div>
+    ${S.p.nuevo ? `<div class="card" style="gap:8px;border:2px solid var(--good-ink)"><h2>Link listo</h2><span class="small b" style="word-break:break-all">${esc(S.p.nuevo)}</span>
+      <div class="grid2"><a class="btn btn-wa" href="https://wa.me/?text=${encodeURIComponent('Informe de estado de los equipos de ' + s.nombre + ' · Clínica del Gym: ' + S.p.nuevo)}" target="_blank" rel="noopener">Mandar por WhatsApp</a><button class="btn btn-line" data-a="copiar" data-v="${esc(S.p.nuevo)}">Copiar link</button></div>
+      <span class="tiny muted b">No lo abras vos para probarlo, porque gastarías una vista. Para verlo usá "Vista previa".</span></div>` : ''}
+    <h2>Links creados</h2>
+    ${L === undefined ? '<div class="empty" style="padding:12px">Cargando…</div>' : L === null ? '<div class="empty" style="padding:12px">No se pudo traer la lista. ¿Corriste 9-informes.sql en Supabase? ¿Hay señal?</div>' : L.length ? `<div class="list">${L.map(r => { const e = estado(r); return `<div class="li"><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="b">Creado ${fh(r.creado)}</span><span class="tiny muted b">Abierto ${r.vistas} de ${r.max_vistas} · vence ${new Date(r.vence).toLocaleDateString('es-AR')}${r.ultima_vista ? ' · última vez ' + fh(r.ultima_vista) : ''}</span></span><span class="pill ${e[1]}">${e[0]}</span>${e[0] === 'Activo' ? `<button class="btn btn-line btn-sm" data-a="mqInfBaja" data-v="${esc(r.token)}">Dar de baja</button>` : ''}</div>`; }).join('')}</div>` : '<div class="empty" style="padding:12px">Todavía no creaste ninguno para esta sede.</div>'}
+  </div>` + nav();
+};
+V.informePub = () => {
+  const r = S.p.r, previa = !!S.p.previa;
+  const MSG = {no:'No encontramos este informe.', baja:'Este informe ya no está disponible.', vencido:'Este link ya venció.', agotado:'Este informe ya se abrió todas las veces permitidas.', red:'No hay señal para abrir el informe. Probá de nuevo en un rato.'};
+  const cab = previa ? header({kicker:'Vista previa', titulo:'Lo que ve el gimnasio', atras:'Volver'}) : `<header class="top gut" style="background:var(--navy);color:var(--navy-ink);padding-block:22px"><span style="font-size:22px;font-weight:800;letter-spacing:.5px">CLÍNICA <span style="color:var(--accent)">DEL</span> GYM</span></header>`;
+  if(!r || r.estado !== 'ok') return cab + `<div class="main gut">${!r ? '<div class="empty">Abriendo el informe…</div>' : `<div class="empty">${esc(MSG[r.estado] || MSG.no)}</div>${r.estado !== 'red' ? '<span class="small muted b" style="text-align:center">Si necesitás verlo de nuevo, pedíselo a Clínica del Gym.</span>' : ''}`}</div>`;
+  const d = r.datos, ahora = new Date().toLocaleString('es-AR', {day:'numeric', month:'numeric', year:'numeric', hour:'2-digit', minute:'2-digit'});
+  return cab + `<div class="main gut inf-cuerpo">${previa ? '<div class="note">Así lo ve el gimnasio. La vista previa no gasta vistas.</div>' : ''}
+    <div class="warnbox" style="gap:2px"><span class="b">Vista ${r.vista} de ${r.max}</span><span class="small b">Solo para ver en pantalla. ${r.vista >= r.max ? 'Esta es la última vez que se puede abrir.' : 'El link vence el ' + new Date(r.vence).toLocaleDateString('es-AR') + '.'}</span></div>
+    ${htmlInforme(d)}</div><div class="marca" data-marca="${esc(d.sede + ' · Confidencial')}" data-marca2="${esc(ahora + ' · vista ' + r.vista + ' de ' + r.max)}"></div><div class="tapa" data-a="mqDestapar">Tocá acá para seguir viendo el informe</div>`;
+};
+function pintarMarca(){
+  document.querySelectorAll('[data-marca]').forEach(el => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="420" height="240"><g transform="rotate(-25 210 120)" font-family="Arial,sans-serif" font-weight="700" fill="rgba(30,45,80,.13)" text-anchor="middle"><text x="210" y="112" font-size="16">${esc(el.dataset.marca)}</text><text x="210" y="134" font-size="13">${esc(el.dataset.marca2 || '')}</text></g></svg>`;
+    el.style.backgroundImage = `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  });
+}
+/* trabas para el link público: sin copiar, sin imprimir, sin guardar; se tapa cuando la ventana pierde el foco */
+function tapar(si){ document.body.classList.toggle('tapado', !!si); }
+function protegerPagina(){
+  if(window.__protegida) return; window.__protegida = true;
+  document.body.classList.add('protegido');
+  const no = e => e.preventDefault();
+  ['contextmenu', 'copy', 'cut', 'paste', 'dragstart', 'selectstart'].forEach(ev => document.addEventListener(ev, no, true));
+  const tecla = e => { const k = (e.key || '').toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if(k === 'printscreen' || (e.metaKey && e.shiftKey) || (k === 's' && e.shiftKey && (e.metaKey || e.key === 'S'))){ tapar(true); try{ navigator.clipboard.writeText(''); }catch(er){} setTimeout(() => { if(document.hasFocus()) tapar(false); }, 2000); }
+    if((mod && ['c', 'x', 'a', 'p', 's', 'u'].includes(k)) || k === 'f12' || (mod && e.shiftKey && ['i', 'j', 'c'].includes(k))){ e.preventDefault(); e.stopPropagation(); } };
+  document.addEventListener('keydown', tecla, true); document.addEventListener('keyup', e => { if((e.key || '').toLowerCase() === 'printscreen') tecla(e); }, true);
+  window.addEventListener('blur', () => tapar(true)); window.addEventListener('focus', () => tapar(false));
+  document.addEventListener('visibilitychange', () => tapar(document.hidden));
+  window.addEventListener('beforeprint', () => tapar(true)); window.addEventListener('afterprint', () => tapar(false));
+  if(window.matchMedia && matchMedia('(pointer:fine)').matches){ document.documentElement.addEventListener('mouseleave', () => tapar(true)); document.documentElement.addEventListener('mouseenter', () => { if(document.hasFocus()) tapar(false); }); }
+}
 async function entregarPDF(blob, nombre){
   let dl = null; try{ dl = window.claude && await window.claude.use('downloads'); }catch(e){}
   if(dl){ try{ await dl.save({filename:nombre, data:blob}); toast('PDF guardado'); }catch(err){ if(err && err.code !== 'declined') toast('No se pudo guardar el PDF acá'); } return; }
@@ -2590,6 +2723,20 @@ async function accionMq(a, v, id, el){
     case 'mqPublica': ir('publica', {previa:true, d:fichaLocal(repo.equipo(id))}); break;
     case 'mqEntrar': history.replaceState(null, '', '/'); S.view = 'ingresar'; S.p = {}; render(); break;
     case 'mqEtiqueta': { const e = repo.equipo(id); if(!dominioApp()) toast('Ojo: falta cargar la dirección de la app en Configuración'); await etiquetasPDF([e], 'Etiqueta ' + e.codigo + '.pdf'); break; }
+    case 'mqInforme': await informeSedePDF(sedeDe(id), v === 'enviar'); break;
+    case 'mqInfLink': ir('informeLink', {id}); cargarInformes(id); break;
+    case 'mqInfSet': S.p[el.dataset.k] = Number(v); render(); break;
+    case 'mqInfPrevia': { const s = sedeDe(id); ir('informePub', {previa:true, r:{estado:'ok', datos:datosInforme(s), vista:1, max:S.p.vistas || 2, vence:new Date(Date.now() + (S.p.dias || 7) * 864e5).toISOString()}}); break; }
+    case 'mqInfCrear': {
+      const s = sedeDe(id); if(!s) break;
+      if(!nube || !nube.crearInforme){ toast('Esto necesita la app conectada a la nube'); break; }
+      if(navigator.onLine === false){ toast('Necesitás señal para crear el link'); break; }
+      const token = tokenNuevo(), dias = S.p.dias || 7; toast('Creando el link…');
+      try{ await nube.crearInforme({token, sede_id:s.id, sede:s.nombre, datos:datosInforme(s), vence:new Date(Date.now() + dias * 864e5).toISOString(), max_vistas:S.p.vistas || 2}); }
+      catch(e){ toast(/informes|relation|schema cache/i.test((e && e.message) || '') ? 'Falta correr 9-informes.sql en Supabase' : 'No se pudo crear el link: ' + ((e && e.message) || 'sin señal')); break; }
+      S.p.nuevo = linkInforme(token); render(); toast('Link creado'); cargarInformes(s.id); break; }
+    case 'mqInfBaja': try{ await nube.bajaInforme(v); toast('Link dado de baja'); }catch(e){ toast('No se pudo: ' + ((e && e.message) || 'sin señal')); } cargarInformes(S.p.id); break;
+    case 'mqDestapar': tapar(false); break;
     case 'mqEtiquetas': { const s = sedeDe(id); if(!dominioApp()) toast('Ojo: falta cargar la dirección de la app en Configuración'); await etiquetasPDF(maquinasDe(s.id), 'Etiquetas ' + s.nombre + '.pdf'); break; }
     case 'mqSet': leerTrabajo(); S.p.d[el.dataset.k] = v; render(); break;
     case 'mqChk': { leerTrabajo(); const k = el.dataset.k; S.p.d.check[k] = S.p.d.check[k] === v ? undefined : v; if(!S.p.d.check[k]) delete S.p.d.check[k]; render(); break; }
@@ -3376,6 +3523,10 @@ function crearNube(){
     async subirFoto(path, blob){ const {error} = await sb.storage.from('fotos').upload(path, blob, {contentType:'image/jpeg', upsert:false}); if(error) throw error; },
     async urlsFotos(paths){ const {data, error} = await sb.storage.from('fotos').createSignedUrls(paths, 7 * 86400); if(error) throw error; return data || []; },
     async seguimiento(token){ const {data, error} = await sb.rpc('seguimiento_orden', {p_token:token}); if(error) throw error; return data; },
+    async crearInforme(row){ const {error} = await sb.from('informes').insert(row); if(error) throw error; },
+    async informes(sedeId){ const {data, error} = await sb.from('informes').select('token,creado,vence,max_vistas,vistas,activo,ultima_vista').eq('sede_id', sedeId).order('creado', {ascending:false}).limit(30); if(error) throw error; return data || []; },
+    async bajaInforme(token){ const {error} = await sb.from('informes').update({activo:false}).eq('token', token); if(error) throw error; },
+    async verInforme(token){ const {data, error} = await sb.rpc('ver_informe', {p_token:token}); if(error) throw error; return data; },
     async fichaPublica(token){ const {data, error} = await sb.rpc('ficha_maquina', {p_token:token}); if(error) throw error; return data; },
     async arca(body){ const {data, error} = await sb.functions.invoke('arca', {body}); if(error){ let msg = error.message; try{ const j = await error.context.json(); msg = j.error || msg; }catch(e){} throw new Error(/Failed to send|fetch/i.test(msg) ? 'No se pudo llegar a la función de ARCA. ¿La creaste en Supabase y hay señal?' : msg); } return data; },
     async historial(n){ const {data, error} = await sb.from('historial').select('col,doc_id,accion,por,cuando,antes,despues').order('cuando', {ascending:false}).limit(n || 200); if(error) throw error; return data || []; }
@@ -3595,6 +3746,9 @@ if('serviceWorker' in navigator && location.protocol === 'https:') navigator.ser
   const tokO = (location.pathname.match(/^\/o\/([a-z0-9]{8,32})\/?$/i) || [])[1]; if(tokO) window.__tokenOrden = tokO;
   S.view = 'cargando'; S.p = {}; render();
   if(!nube){ S.view = 'ingresar'; render(); return; }
+  const tokI = (location.pathname.match(/^\/i\/([a-z0-9]{8,32})\/?$/i) || [])[1];
+  if(tokI){ S.view = 'informePub'; S.p = {}; protegerPagina(); render();
+    nube.verInforme(tokI).then(r => { S.p = {r:r && r.estado ? r : {estado:'no'}}; render(); }).catch(() => { S.p = {r:{estado:'red'}}; render(); }); return; }
   try{ const ses = await nube.sesion(); if(ses && ses.user){ await entrarConSesion(ses.user); return; } }
   catch(e){ const c = (() => { try{ return JSON.parse(localStorage.getItem(CACHE) || 'null'); }catch(e2){ return null; } })(); if(c && c.uid){ await entrarConSesion({id:c.uid}); return; } }
   if(tokO){ S.view = 'seguimiento'; S.p = {}; render();
