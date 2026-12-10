@@ -870,7 +870,7 @@ async function subirFotosZip(file){
   if(!fotos.length){ fz.msg = 'El zip no trae fotos de productos (tienen que llamarse como ap1234abcd.jpg).'; fz.fin = true; render(); return; }
   let i = 0, ultimoError = '';
   const trabajar = async () => { while(i < fotos.length){ const f = fotos[i++], nombre = f.name.split('/').pop().toLowerCase();
-    try{ await nube.subirProducto(nombre, await f.async('blob')); }catch(e){ fz.err++; ultimoError = (e && e.message) || ''; } fz.hechas++; if(fz.hechas % 10 === 0 || fz.hechas === fz.total) render(); } };
+    try{ await nube.subirProducto(nombre, new Blob([await f.async('arraybuffer')], {type:'image/jpeg'})); }catch(e){ fz.err++; ultimoError = (e && e.message) || ''; } fz.hechas++; if(fz.hechas % 10 === 0 || fz.hechas === fz.total) render(); } };
   await Promise.all([trabajar(), trabajar(), trabajar(), trabajar()]);
   fz.fin = true;
   if(fz.err === fz.total){ fz.msg = 'No se pudo subir ninguna: ¿corriste 8-fotos-productos.sql en Supabase? (' + ultimoError + ')'; }
