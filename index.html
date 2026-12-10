@@ -183,6 +183,10 @@ body.protegido img{pointer-events:none;-webkit-user-drag:none}
 body.tapado .inf-cuerpo{filter:blur(22px)}
 body.tapado .tapa{display:flex;position:fixed;inset:0;z-index:45;align-items:center;justify-content:center;text-align:center;padding:24px;background:rgba(255,255,255,.7);font-weight:800;font-size:18px;cursor:pointer}
 @media print{body.protegido #app,body.protegido .marca{display:none!important}body.protegido::after{content:'Este informe no se puede imprimir.';display:block;padding:40px;font:700 20px sans-serif}}
+.mapa-real{height:62vh;min-height:360px;border-radius:12px;overflow:hidden;position:relative;z-index:0;isolation:isolate;background:var(--surface-2)}
+.mapa-real .leaflet-popup-content{margin:12px 14px;font:600 13px/1.4 inherit;color:#1a2233}
+.mapa-real .leaflet-popup-content a.btn-main{color:var(--accent-ink)}
+.mk-taller{background:var(--navy);color:#fff;border:2.5px solid #fff;border-radius:7px;font:800 13px/21px sans-serif;text-align:center;box-shadow:0 1px 4px rgba(0,0,0,.4)}
 </style>
 
 <script src="vendor/supabase.js"></script>
@@ -1532,6 +1536,42 @@ function mapaCiudadSvg(cls, sel){
     <text x="${W/2}" y="16" text-anchor="middle" font-size="10" font-weight="800" style="fill:var(--muted)">N</text>
     <line x1="14" y1="${H-14}" x2="${14 + barra}" y2="${H-14}" style="stroke:var(--ink-2)" stroke-width="3"/><text x="${14 + barra/2}" y="${H-20}" text-anchor="middle" font-size="10" font-weight="800" style="fill:var(--ink-2)">1 km</text></svg>`;
 }
+/* mapa real: Leaflet + OpenStreetMap (calles, plazas, monumentos) y satelital de Esri */
+const LIB_LEAF = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js', CSS_LEAF = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css';
+function cargarCss(href){ if(document.querySelector(`link[href="${href}"]`)) return; const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l); }
+let mapaL = null;
+async function pintarMapaReal(){
+  const el = document.getElementById('mapa-real'); if(!el) return;
+  try{ cargarCss(CSS_LEAF); await cargarScript(LIB_LEAF); }catch(e){ S.p.sinMapa = true; render(); return; }
+  if(!document.body.contains(el) || !window.L) return;
+  if(mapaL){ try{ mapaL.remove(); }catch(e){} mapaL = null; }
+  el.innerHTML = '';
+  const L = window.L, base = repo.db.config.base, f = S.filtro.mapa || 'Todos', vista = S.p.vista || 'Región', zonaSel = S.p.zona || '';
+  let cls = repo.db.clientes.slice(); if(f !== 'Todos') cls = cls.filter(c => c.tipo === f);
+  const calles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap'});
+  const sat = L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Imágenes © Esri'}),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {maxZoom:19}),
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom:19})]);
+  const m = mapaL = L.map(el, {zoomControl:true, attributionControl:true, tap:true});
+  (S.p.capa === 'sat' ? sat : calles).addTo(m);
+  L.control.layers({'Calles':calles, 'Satélite':sat}, null, {position:'topright'}).addTo(m);
+  m.on('baselayerchange', e => { S.p.capa = e.name === 'Satélite' ? 'sat' : ''; });
+  L.control.scale({imperial:false}).addTo(m);
+  L.marker([base.lat, base.lng], {icon:L.divIcon({className:'mk-taller', html:'T', iconSize:[26, 26]}), zIndexOffset:1000}).addTo(m).bindPopup('<b>Taller · Clínica del Gym</b>');
+  const pts = [];
+  cls.forEach(c => { const p = coordsCliente(c); if(!p) return; const on = vista === 'Región' ? (!zonaSel || zonaDe(c) === zonaSel) : true;
+    const col = TIPO_CLI_COLOR[c.tipo] || '#6250d6';
+    const mk = L.circleMarker([p.lat, p.lng], {radius:on ? 9 : 6, color:'#fff', weight:2, fillColor:col, fillOpacity:p.aprox ? .45 : (on ? 1 : .35), dashArray:p.aprox ? '3 3' : null}).addTo(m);
+    mk.bindTooltip(esc(c.nombre), {direction:'top', offset:[0, -8]});
+    mk.bindPopup(`<div style="display:flex;flex-direction:column;gap:6px;min-width:180px"><b style="font-size:15px">${esc(c.nombre)}</b><span>${esc(c.tipo || '')}${c.estrellas ? ' · ' + estrellas(c.estrellas) : ''}</span>${c.dir ? `<span>${esc(dirTexto(c))}</span>` : ''}${p.aprox ? '<span style="color:#a3430a;font-weight:700">Ubicación aproximada</span>' : ''}<div style="display:flex;gap:6px"><button class="btn btn-soft btn-sm" data-a="ficha" data-id="${c.id}">Ficha</button><a class="btn btn-main btn-sm" href="${mapsLink(c)}" target="_blank" rel="noopener">Ir</a></div></div>`);
+    pts.push({c, p, on}); });
+  let foco = pts.filter(x => x.on);
+  if(vista !== 'Región') foco = pts.filter(x => km(x.p, base) < 25);
+  if(S.p.mapaVista){ m.setView(S.p.mapaVista.c, S.p.mapaVista.z); }
+  else { const b = L.latLngBounds([[base.lat, base.lng], ...foco.map(x => [x.p.lat, x.p.lng])]); if(foco.length) m.fitBounds(b.pad(.12), {maxZoom:16}); else m.setView([base.lat, base.lng], 13); }
+  m.on('moveend', () => { if(mapaL === m) S.p.mapaVista = {c:m.getCenter(), z:m.getZoom()}; });
+  setTimeout(() => { try{ m.invalidateSize(); }catch(e){} }, 60);
+}
 V.mapa = () => {
   const f = S.filtro.mapa || 'Todos', zonaSel = S.p.zona || '', vista = S.p.vista || 'Región';
   let cls = repo.db.clientes.slice(); if(f !== 'Todos') cls = cls.filter(c => c.tipo === f);
@@ -1542,10 +1582,10 @@ V.mapa = () => {
   return header({titulo:'Mapa de clientes', atras:'Volver', extra:`<span style="color:var(--navy-muted);font-weight:600">${cls.length} clientes en ${lista.length} zonas</span>`}) + `<div class="main gut">
     <div class="chips">${['Todos','Particular','Gimnasio','Fisioterapia'].map(x => `<button class="chip ${x===f?'on':''}" data-a="filtro" data-k="mapa" data-v="${x}">${x}</button>`).join('')}</div>
     <div class="grid2">${['Región','Ciudad de Salta'].map(x => `<button class="btn ${vista===x?'':'btn-line'}" style="${vista===x?'background:var(--blue-soft);color:var(--blue-ink);border:2.5px solid var(--blue)':''}" data-a="vistaMapa" data-v="${x}">${x}</button>`).join('')}</div>
-    <div class="card" style="padding:10px;gap:8px">${vista === 'Región' ? mapaSvg(cls, zonaSel) : mapaCiudadSvg(cls, S.p.barrio || '')}
+    <div class="card" style="padding:10px;gap:8px">${S.p.sinMapa ? (vista === 'Región' ? mapaSvg(cls, zonaSel) : mapaCiudadSvg(cls, S.p.barrio || '')) : '<div id="mapa-real" class="mapa-real"><div class="empty" style="padding:40px 12px">Cargando el mapa…</div></div>'}
       <div class="row" style="flex-wrap:wrap;gap:12px;padding:2px 4px">${Object.entries(TIPO_CLI_COLOR).map(([t, c]) => `<span class="row small b" style="gap:6px"><span style="width:12px;height:12px;border-radius:6px;background:${c};display:inline-block"></span>${t}</span>`).join('')}
         <span class="row small b" style="gap:6px"><span style="width:12px;height:12px;border-radius:3px;background:var(--navy);display:inline-block"></span>Taller</span></div>
-      <span class="tiny b muted" style="padding:0 4px;line-height:1.4">${vista === 'Región' ? 'Cada anillo es una distancia desde el taller. Respeta hacia dónde queda cada cliente, pero acerca lo lejano para que entre todo.' : 'A escala: cada cuadro es 1 km. Muestra los clientes a menos de 25 km del taller, agrupados por barrio.'}</span></div>
+      <span class="tiny b muted" style="padding:0 4px;line-height:1.4">${S.p.sinMapa ? 'Sin señal no se puede cargar el mapa de calles: este es un dibujo aproximado.' : 'Tocá un punto para ver el cliente y el botón "Ir". Los puntos más claros tienen ubicación aproximada (por barrio o localidad). Arriba a la derecha cambiás a vista satelital.'}</span></div>
     ${sinUbic ? `<span class="small b muted">${sinUbic} cliente${sinUbic > 1 ? 's' : ''} sin ubicación ni localidad conocida no aparece${sinUbic > 1 ? 'n' : ''} en el mapa.</span>` : ''}
     ${sel ? `<div class="card" style="border:2px solid var(--blue)"><div class="between"><h2>${esc(sel.z)}</h2><button class="btn btn-soft btn-sm" data-a="zona" data-v="">Ver todas</button></div>
       ${sel.cs.map(c => `<div class="between" style="gap:8px"><button data-a="ficha" data-id="${c.id}" style="all:unset;cursor:pointer;flex:1;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="b">${esc(c.nombre)}</span><span class="small muted">${esc(c.tipo)} · <span class="stars">${estrellas(c.estrellas)}</span></span></button>
@@ -2358,6 +2398,7 @@ function render(){
   if(document.getElementById('firma-pad')) initFirma();
   if(document.querySelector('.doc')) hojasA4();
   if(document.querySelector('[data-marca]')) pintarMarca();
+  if(document.getElementById('mapa-real')) pintarMapaReal(); else if(mapaL){ try{ mapaL.remove(); }catch(e){} mapaL = null; }
   if(foco){ const el = document.getElementById(foco); if(el && el.tagName === 'INPUT'){ el.focus(); try{ el.setSelectionRange(pos, pos); }catch(e){} } }
 }
 
@@ -3130,8 +3171,8 @@ document.addEventListener('click', async (ev) => {
     case 'botDia': { const b = S.p.b, d = Number(v); b.dias = b.dias.includes(d) ? b.dias.filter(x => x !== d) : [...b.dias, d]; render(); break; }
     case 'verModelos': ir('modelos'); break;
     case 'verMapa': ir('mapa', {}); break;
-    case 'zona': S.p.zona = v; render(); if(v) window.scrollTo(0, 0); break;
-    case 'vistaMapa': S.p.vista = v; render(); break;
+    case 'zona': S.p.zona = v; S.p.mapaVista = null; render(); if(v) window.scrollTo(0, 0); break;
+    case 'vistaMapa': S.p.vista = v; S.p.mapaVista = null; render(); break;
     case 'radio': S.p.radio = Number(v); render(); break;
     case 'solo45': S.p.todos = !S.p.todos; render(); break;
     case 'avisoZona': { db.avisosZona = db.avisosZona || {}; db.avisosZona[id] = hoy(); repo.guardar(); setTimeout(render, 300); break; }
@@ -3647,12 +3688,12 @@ async function entrarConSesion(user){
   if(c){
     repo.db = c.db; sync.snap = c.snap || {}; sync.outbox = c.outbox || {}; sync.last = c.last; sync.listo = true;
     prepararDb(); empezarUI();
-    traerCambios().then(ch => { if(ch){ prepararDb(); guardarCache(); renderSuave(); } if(detectarCambios()) guardarCache(); subirPendientes(); }).catch(() => estadoSync());
+    traerCambios().then(ch => { if(ch){ prepararDb(); guardarCache(); } abrirMaquinaPend(); if(ch) renderSuave(); if(detectarCambios()) guardarCache(); subirPendientes(); }).catch(() => { abrirMaquinaPend(true); estadoSync(); });
   } else {
     S.view = 'cargando'; S.p = {}; render();
     repo.db = dbVacia(); sync.snap = {}; sync.outbox = {}; sync.last = null;
     try{ await traerCambios(); }catch(e){ S.p = {det:'No hay señal para la primera carga. Conectate a internet y tocá Reintentar.', reintentar:true}; render(); return; }
-    prepararDb(); sync.listo = true; detectarCambios(); guardarCache(); empezarUI(); subirPendientes();
+    prepararDb(); sync.listo = true; detectarCambios(); guardarCache(); empezarUI(); abrirMaquinaPend(); subirPendientes();
   }
   if(!sync.escuchando){
     sync.escuchando = true;
@@ -3665,11 +3706,20 @@ async function entrarConSesion(user){
   }
   if(esAdmin()) nube.perfiles().then(ps => { ps.filter(p => p.rol !== 'bot').forEach(asegurarUsuario); repo.guardar(); }).catch(() => {});
 }
+/* QR escaneado con la sesión iniciada: si la máquina todavía no estaba en el celular, se busca después de sincronizar */
+function abrirMaquinaPend(sinSenal){
+  const tk = window.__maquinaPend; if(!tk) return; window.__maquinaPend = null;
+  const e = repo.db.equipos.find(x => x.token === tk);
+  if(e){ S.stack = [{view:'inicio', p:{}}]; S.view = 'maquina'; S.p = {id:e.id}; }
+  else { S.stack = []; S.view = 'inicio'; S.p = {}; toast(sinSenal ? 'Sin señal: no se pudo buscar la máquina del QR' : 'Esa máquina no está cargada en la app'); }
+  render();
+}
 function empezarUI(){
   S.user = asegurarUsuario(sync.perfil); S.stack = []; S.p = {};
   const h = (location.hash || '').slice(1); S.view = TOP.includes(h) ? h : 'inicio';
-  if(window.__tokenMaquina){ const e = repo.db.equipos.find(x => x.token === window.__tokenMaquina); window.__tokenMaquina = null; try{ history.replaceState(null, '', '/'); }catch(er){}
-    if(e){ S.stack = [{view:'inicio', p:{}}]; S.view = 'maquina'; S.p = {id:e.id}; } }
+  if(window.__tokenMaquina){ const tk = window.__tokenMaquina, e = repo.db.equipos.find(x => x.token === tk); window.__tokenMaquina = null; try{ history.replaceState(null, '', '/'); }catch(er){}
+    if(e){ S.stack = [{view:'inicio', p:{}}]; S.view = 'maquina'; S.p = {id:e.id}; }
+    else { window.__maquinaPend = tk; S.view = 'cargando'; S.p = {det:'Buscando la máquina…'}; } }
   if(window.__tokenOrden){ const o = repo.db.ordenes.find(x => x.token === window.__tokenOrden); window.__tokenOrden = null; try{ history.replaceState(null, '', '/'); }catch(er){}
     if(o){ S.stack = [{view:'inicio', p:{}}]; S.view = 'orden'; S.p = {id:o.id}; } }
   repo.guardar(); render(); estadoSync();
